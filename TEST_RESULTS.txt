@@ -1,0 +1,8 @@
+Phase 1 local validation:
+Node.js engine tests: 11 passed, 0 failed (re-run before GitHub upload).
+Chromium standalone HTML browser checks from initial implementation:
+PASS {'width': 390, 'height': 844} touch 4 difficulties: actual input, score, timer, result
+PASS {'width': 844, 'height': 390} touch 4 difficulties: actual input, score, timer, result
+PASS {'width': 1280, 'height': 720} mouse 4 difficulties: actual input, score, timer, result
+PASS {'width': 720, 'height': 1280} mouse 4 difficulties: actual input, score, timer, result
+GitHub Pages deployment, real-device Safari/Android and real-time 60-second play remain unverified.
