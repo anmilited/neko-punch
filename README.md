@@ -27,4 +27,10 @@
 
 
 ## GitHub
-Phase 1: CORE PUNCH。公開は GitHub Pages の main / root を設定してください。Firebase連携はPhase 5を予定。
+Phase 1.1: JUICY PUNCH。公開は GitHub Pages の main / root を設定してください。Firebase連携はPhase 5を予定。
+
+## Phase 1.1: JUICY PUNCH UPDATE
+- 肉球ピコピコハンマー、通常ネズミの弾性変形、主人公リアクション、独立した多層演出、巨大得点表示、WebAudioヒットSEを追加。
+- 新規素材4枚はプログラム制作の暫定グラフィック。承認済み原画の品質に揃える追加制作・実機調整は未完了。
+- Phase 1のゲームエンジンは変更なし。チェイン・特殊対象・HP・ボスは後続Phase。
+- Nodeエンジン11件、Chromium単一HTML版でスマホ縦/PC横×4難度の入力・得点・遅延リング・終了を確認。実時間60秒連続、公開URL、実機、参考動画比較は未確認。
