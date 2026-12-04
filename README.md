@@ -50,3 +50,6 @@
 
 ## Phase 3.1: BOSS ENDURANCE UPDATE
 ボス戦180秒、フィーバー対ボス補正10/8/5/3%、単一の3段階HPゲージ・残像・段階突破。通常ダメージ、BGM、陣形、得点・フィーバー仕様は維持。詳細は PHASE31_IMPLEMENTATION_REPORT.md。
+
+## Phase 3.2: FORMATION BATTLE
+ボス戦は開始から陣形サイクル。予兆→妨害/チャンス→次の予兆。FEVER終了後も即予兆。8種類の陣形と難易度別重み、回復保証・黄金枠、調整値を boss.mjs に集約。詳細 PHASE32_IMPLEMENTATION_REPORT.md。
