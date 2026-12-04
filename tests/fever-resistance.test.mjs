@@ -1,0 +1,15 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {BossGame,BOSS,bossDamage} from '../boss.mjs';
+import {SurvivalGame,FEVER,feverCharge,commitSurvival,FeverStroke} from '../survival.mjs';
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+const seed=(g,kind,hole)=>{const id=g.nextId++;g.holes[hole].entity={id,hole,kind,born:g.now-300,attackAt:Infinity,leaveAt:g.now+1000,endAt:g.now+1180,hitAt:null,attacked:false};return {hole,id};};
+for(const [level,ms,mul] of [['beginner',6000,.7],['normal',5000,.6],['hard',4000,.5],['demon',3000,.4]])test(level+' boss-only duration, fractional gauge, exact threshold and resume',()=>{
+ const g=new BossGame(level,()=>.5),normal=new SurvivalGame(level,()=>.5);assert.equal(g.boss.durationMs,ms);assert.equal(g.boss.gaugeGainMultiplier,mul);assert.equal(normal.feverDurationMs,8000);assert.equal(normal.feverGaugeGainMultiplier,1);
+ g.charge(1);assert.equal(g.feverGauge,0);g.charge(2);normal.charge(2);close(g.feverGauge,8*mul);assert.equal(normal.feverGauge,8);g.charge(3);close(g.feverGauge,20*mul);
+ g.feverGauge=100-feverCharge(2)*mul;g.charge(2);assert.ok(g.feverActive);assert.equal(g.feverUntil-g.feverStarted,ms);assert.equal(g.jobs.length,0);assert.equal(g.phaseName,'fever');g.charge(10);assert.equal(g.feverCount,1);assert.equal(g.feverGauge,100);
+ const r=seed(g,'mouse',0),hp=g.bossHp;assert.equal(new FeverStroke(1,{x:0,y:0}).contact(g,r)[0].points,300);close(hp-g.bossHp,bossDamage(300)*BOSS[level].feverDamage);assert.equal(g.damage(20,'impact'),0);
+ const end=g.feverUntil;g.advance(end-1);assert.ok(g.feverActive);assert.equal(g.damage(20,'impact'),0);g.advance(end);assert.equal(g.feverActive,false);assert.equal(g.phaseName,'warning');assert.equal(g.phaseAt,end+BOSS[level].warning);assert.equal(g.feverGauge,0);assert.equal(g.lastFeverScore,300);assert.equal(g.drain().filter(e=>e.type==='feverEnd').length,1);assert.equal(g.damage(1,'impact'),1);assert.equal(new FeverStroke(1,{x:0,y:0}).contact(g,seed(g,'mouse',0)).length,0);
+ normal.feverGauge=92;normal.charge(2);assert.equal(normal.feverUntil-normal.feverStarted,FEVER.duration);assert.equal(normal.feverCount,1);
+});
+test('release charges once, gold sweep does not multiply gauge; no tap charge',()=>{const g=new BossGame('normal',()=>.5);const r=seed(g,'gold',0),a=seed(g,'mouse',1);seed(g,'mouse',2);const hits=commitSurvival(g,[r,a],{chainRelease:true});assert.equal(hits.length,3);close(g.feverGauge,8*.6);commitSurvival(g,[seed(g,'mouse',3)]);close(g.feverGauge,8*.6);});
+test('timeout during short fever emits one summary and no fresh formation',()=>{const g=new BossGame('demon',()=>.5);g.now=179000;g.startFever();new FeverStroke(1,{x:0,y:0}).contact(g,seed(g,'mouse',0));g.drain();g.advance(180000);g.advance(190000);assert.equal(g.reason,'time');assert.equal(g.lastFeverScore,300);assert.equal(g.jobs.length,0);const events=g.drain();assert.equal(events.filter(e=>e.type==='feverEnd').length,1);assert.equal(events.filter(e=>e.type==='finish').length,1);assert.equal(events.filter(e=>e.type==='bossPhase').length,0);});

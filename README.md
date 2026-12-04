@@ -53,3 +53,6 @@
 
 ## Phase 3.2: FORMATION BATTLE
 ボス戦は開始から陣形サイクル。予兆→妨害/チャンス→次の予兆。FEVER終了後も即予兆。8種類の陣形と難易度別重み、回復保証・黄金枠、調整値を boss.mjs に集約。詳細 PHASE32_IMPLEMENTATION_REPORT.md。
+
+## Phase 3.3 FEVER RESISTANCE
+ボス戦専用のフィーバー持続時間とゲージ蓄積倍率を `boss.mjs` で調整（6/5/4/3秒、70/60/50/40%）。通常8秒・100%は維持。詳細は PHASE33_IMPLEMENTATION_REPORT.md。
