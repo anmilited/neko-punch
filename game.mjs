@@ -314,7 +314,7 @@ function syncEvents(events){
     else if(ev.type==='impact'){survivalFX.land(ev.id,t,w,h);state.cameraKick=1.7;state.heroBounce=1;state.heroJoy=0;sfx.tone({type:'sawtooth',freq:160,dur:.23,gain:.075,slide:49,filterFreq:850});}
     else if(ev.type==='trap'&&p){survivalFX.trap(p,t,w,h);state.cameraKick=1.45;state.heroBounce=1;state.hitStreak=0;light.scatter(p.x,p.y,t,42,2.5);sfx.tone({type:'sawtooth',freq:510,dur:.25,gain:.055,slide:125,filterFreq:3000});director.emitSpeech('シャーッ！！');}
     else if(ev.type==='feverCharge')feverFX.charge(t);
-    else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];bgm.setMode('fever');feverFX.start(t,sfx.ensure(),bgm.master);state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}
+    else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];bgm.setMode('fever');feverFX.start(t,sfx.ensure(),bgm.feverBus||bgm.master);state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}
     else if(ev.type==='feverMilestone'){feverFX.milestone(t,ev.count);state.heroBounce=1;state.heroJoy=1;sfx.tone({type:'triangle',freq:880,dur:.16,gain:.045,slide:1320});}
     else if(ev.type==='feverEnd'){feverIntensity=1;light.intensity=1;feverFX.end(t,ev.count,ev.score);}
     else if(ev.type==='finish'){feverFX.end(t);director.emitFinish();}
