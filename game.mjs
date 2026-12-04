@@ -2,8 +2,11 @@ import {Game,LEVELS,project,pick,RULES} from './engine.mjs';
 import {CandyScore} from './candy-score.mjs';
 import {Selection,LightTrail,commitChain,valid} from './chain.mjs';
 import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL} from './survival.mjs';
+import {FeverFX} from './fever-fx.mjs';
 import {SurvivalFX} from './survival-fx.mjs';
 const survivalFX=new SurvivalFX();
+const feverFX=new FeverFX();
+let feverIntensity=1;
 const light=new LightTrail();
 let gesture=null,scheduled=[],ghosts=[];
 const candy=new CandyScore();
@@ -62,36 +65,37 @@ function outlinedText(text,x,y,size,fill,stroke='#fffaf0',line=10,align='center'
 }
 
 class JuiceDirector{
-  emitHammer(x,y,depth,gold=false){
-    state.hammers.push({x,y,depth,gold,at:now(),rot:rand(.28,-.28),size:lerp(100,170,depth),rebound:rand(12,-12)});
+  emitHammer(x,y,depth,gold=false,intensity=feverIntensity){
+    state.hammers.push({x,y,depth,gold,at:now(),rot:rand(.28,-.28),size:lerp(100,170,depth)*intensity,rebound:rand(12,-12)});
   }
   emitSpeech(text,type='hit'){
     state.speeches.push({text,type,at:now(),wiggle:rand(Math.PI*2),x:0,y:0});
   }
-  emitHit(pos,points,total=game.score,chain=1){
+  emitHit(pos,points,total=game.score,chain=1,intensity=1){
     const t=now();
     const depth=pos.depth??.5;
-    const base=lerp(60,150,depth);
+    const base=lerp(60,150,depth)*intensity;
     const delta=t-state.lastHitAt;
     state.hitStreak = delta<360 ? state.hitStreak+1 : 1;
     state.lastHitAt=t;
     state.heroBounce=Math.min(1,state.heroBounce+.8);
     state.heroJoy=Math.min(1,state.heroJoy+.45);
-    state.cameraKick=Math.min(1,state.cameraKick+.35+depth*.3);
+    state.cameraKick=Math.min(intensity,state.cameraKick+.35+depth*.3);
     scoreScale=Math.min(1.55,scoreScale+.22);
     // Flash sprites
-    for(let i=0;i<3;i++) state.flashes.push({at:t+12*i,x:pos.x+rand(18,-18),y:pos.y+rand(18,-18),size:base*(1+i*.2),rot:rand(Math.PI),color:i%2?'warm':'pink'});
+    for(let i=0;i<Math.ceil(3*intensity);i++) state.flashes.push({fever:intensity>1,at:t+12*i,x:pos.x+rand(18,-18),y:pos.y+rand(18,-18),size:base*(1+i*.2),rot:rand(Math.PI),color:i%2?'warm':'pink'});
     // Rings
-    for(let i=0;i<4;i++) state.rings.push({at:t+18*i,x:pos.x,y:pos.y,size:base*(.35+i*.22),w:6+i*1.5,color:i%2?PALETTE.yellow:PALETTE.white,duration:380+80*i});
+    for(let i=0;i<Math.ceil(4*intensity);i++) state.rings.push({fever:intensity>1,at:t+18*i,x:pos.x,y:pos.y,size:base*(.35+i*.22),w:6+i*1.5,color:i%2?PALETTE.yellow:PALETTE.white,duration:380+80*i});
     // Independent score effect tracks; HUD remains authoritative.
-    candy.emit({at:t,x:pos.x,y:pos.y,depth,points,total,chain,streak:state.hitStreak,w,h});
+    candy.emit({at:t,x:pos.x,y:pos.y,depth,points,total,chain,streak:state.hitStreak,w,h,intensity});
     // particles
-    for(let i=0;i<Math.round(26+depth*18+Math.random()*12);i++){
+    for(let i=0;i<Math.round((26+depth*18+Math.random()*12)*(1+(intensity-1)*2.5))&&state.particles.length<2600;i++){
       const a=rand(Math.PI*2), sp=rand(9,2.5)*(1+depth*.6);
       state.particles.push({at:t,x:pos.x,y:pos.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-rand(2),g:.11,life:rand(820,420),size:rand(13,6)*(1+depth*.65),shape:i%5===0?'coin':i%2?'star':'dot',color:i%3===0?'gold':i%3===1?'white':'pink'});
     }
     // residual paws and streaks
-    for(let i=0;i<4;i++) state.trails.push({at:t+10*i,x:pos.x+rand(20,-20),y:pos.y+rand(20,-20),size:base*(.8+i*.18),rot:rand(Math.PI),life:520+90*i});
+    for(let i=0;i<Math.ceil(4*intensity);i++) state.trails.push({at:t+10*i,x:pos.x+rand(20,-20),y:pos.y+rand(20,-20),size:base*(.8+i*.18),rot:rand(Math.PI),life:520+90*i});
+    if(intensity>1){feverFX.hit(pos.x,pos.y,w,h,t,chain);for(const [key,cap] of [["flashes",110],["rings",180],["trails",140],["hammers",60]])if(state[key].length>cap)state[key].splice(0,state[key].length-cap);if(candy.tracks.length>80)candy.tracks.splice(0,candy.tracks.length-80);}
     // speech occasionally / streaks
     if(Math.random()<.2) this.emitSpeech(pickSpeech('hit'));
     if(game.hits>0 && game.hits%10===0) this.emitSpeech(pickSpeech('streak'),'streak');
@@ -112,17 +116,17 @@ class JuiceDirector{
 const director=new JuiceDirector();
 
 class Sfx{
-  constructor(){this.ctx=null}
+  constructor(){this.ctx=null;this.voices=0;}
   ensure(){if(!this.ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A) return null;this.ctx=new A();}if(this.ctx.state==='suspended') this.ctx.resume();return this.ctx;}
   tone({type='triangle',freq=440,dur=.08,gain=.07,attack=.001,detune=0,when=0,slide=null,filterFreq=2400}={}){
-    const ac=this.ensure(); if(!ac) return;
+    const ac=this.ensure(); if(!ac||this.voices>=40) return;this.voices++;
     const t=ac.currentTime+when;
     const osc=ac.createOscillator(), g=ac.createGain(), biq=ac.createBiquadFilter();
     osc.type=type; osc.frequency.setValueAtTime(freq,t); osc.detune.setValueAtTime(detune,t);
     if(slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40,slide),t+dur);
     biq.type='lowpass'; biq.frequency.setValueAtTime(filterFreq,t);
     g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(gain,t+attack); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    osc.connect(biq); biq.connect(g); g.connect(ac.destination); osc.start(t); osc.stop(t+dur+.02);
+    osc.connect(biq); biq.connect(g); g.connect(ac.destination); osc.start(t); osc.stop(t+dur+.02);osc.onended=()=>{this.voices=Math.max(0,this.voices-1);osc.disconnect();biq.disconnect();g.disconnect();};
   }
   hit(power=1){this.tone({type:'triangle',freq:310*power,dur:.08,gain:.045*power,slide:160*power});this.tone({type:'sine',freq:690*power,dur:.05,gain:.025*power,when:.008,slide:420});}
   finish(){this.tone({type:'triangle',freq:392,dur:.14,gain:.05,slide:330});this.tone({type:'triangle',freq:523,dur:.18,gain:.05,when:.09,slide:466});this.tone({type:'triangle',freq:659,dur:.24,gain:.06,when:.18,slide:587});}
@@ -142,7 +146,7 @@ function resize(){
 new ResizeObserver(resize).observe(canvas);
 
 function load(n){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>{art[n]=i;resolve()};i.onerror=()=>reject(Error(n));i.src=`assets/${n}.webp`;});}
-Promise.all(names.map(load)).then(()=>{ready=true;resize();$('start').disabled=false;$('start').textContent='サバイバル開始！';loop(now());}).catch(e=>{$('error').textContent='素材の読み込みに失敗しました: '+e.message;$('start').textContent='再読み込みしてください';});
+Promise.all(names.map(load)).then(()=>{ready=true;resize();$('start').disabled=false;$('start').textContent='フィーバーを狙うにゃ！';loop(now());}).catch(e=>{$('error').textContent='素材の読み込みに失敗しました: '+e.message;$('start').textContent='再読み込みしてください';});
 
 function image(n,x,y,ww,hh){ctx.drawImage(art[n],x,y,ww,hh)}
 
@@ -233,10 +237,10 @@ function drawHammer(hm,t){
 
 function drawBursts(t){
   ctx.save(); ctx.globalCompositeOperation='screen';
-  state.flashes=state.flashes.filter(f=>{const age=t-f.at;if(age<0)return true;if(age>420)return false; const q=age/420,s=f.size*(.82+q*.8); ctx.save(); ctx.globalAlpha=(1-q)*.96; ctx.translate(f.x,f.y); ctx.rotate(f.rot+q*.6); ctx.shadowColor=f.color==='warm'?'#ffd161':'#ff72ac'; ctx.shadowBlur=28; image('paw_fx',-s/2,-s/2,s,s); ctx.restore(); return true;});
+  state.flashes=state.flashes.filter(f=>{const age=t-f.at;if(age<0)return true;if(age>420)return false; const q=age/420,s=f.size*(.82+q*.8); ctx.save(); ctx.globalAlpha=(1-q)*.96; ctx.translate(f.x,f.y); ctx.rotate(f.rot+q*.6); ctx.shadowColor=f.color==='warm'?'#ffd161':'#ff72ac'; ctx.shadowBlur=f.fever?0:28; image('paw_fx',-s/2,-s/2,s,s); ctx.restore(); return true;});
   ctx.restore();
   state.trails=state.trails.filter(f=>{const age=t-f.at;if(age<0)return true;if(age>f.life)return false; const q=age/f.life,s=f.size*(1+q*.55); ctx.save(); ctx.globalAlpha=(1-q)*.55; ctx.translate(f.x,f.y); ctx.rotate(f.rot+q*.25); ctx.drawImage(art.paw_fx,-s/2,-s/2,s,s); ctx.restore(); return true;});
-  state.rings=state.rings.filter(r=>{const age=t-r.at;if(age<0)return true;if(age>r.duration)return false; const q=age/r.duration; ctx.save(); ctx.globalAlpha=(1-q)*.9; ctx.strokeStyle=r.color; ctx.lineWidth=Math.max(1,r.w*(1-q)); ctx.shadowColor=r.color; ctx.shadowBlur=16; ctx.beginPath(); ctx.ellipse(r.x,r.y,r.size*(.35+q*1.75),r.size*(.22+q*1.15),0,0,Math.PI*2); ctx.stroke(); ctx.restore(); return true;});
+  state.rings=state.rings.filter(r=>{const age=t-r.at;if(age<0)return true;if(age>r.duration)return false; const q=age/r.duration; ctx.save(); ctx.globalAlpha=(1-q)*.9; ctx.strokeStyle=r.color; ctx.lineWidth=Math.max(1,r.w*(1-q)); ctx.shadowColor=r.color; ctx.shadowBlur=r.fever?0:16; ctx.beginPath(); ctx.ellipse(r.x,r.y,r.size*(.35+q*1.75),r.size*(.22+q*1.15),0,0,Math.PI*2); ctx.stroke(); ctx.restore(); return true;});
   state.particles=state.particles.filter(p=>{const age=t-p.at;if(age<0||age>p.life)return false; const q=age/p.life; const x=p.x+p.vx*age*.06, y=p.y+p.vy*age*.06 + p.g*age*.08*age*.02; const size=p.size*(1-q*.8); ctx.save(); ctx.globalAlpha=(1-q)*.98; ctx.translate(x,y); ctx.rotate(q*4+p.vx*.06);
     if(p.shape==='coin'){const s=size*1.2; ctx.drawImage(art.paw_coin,-s/2,-s/2,s,s);} else if(p.shape==='star'){ctx.fillStyle=p.color==='gold'?'#ffd94d':p.color==='white'?'#fffdf7':'#ff91c8'; drawStar(0,0,size*.6,size*1.05,5,true);} else {ctx.fillStyle=p.color==='gold'?'#ffd54c':p.color==='white'?'#ffffff':'#ff91c8'; ctx.beginPath(); ctx.arc(0,0,size*.32,0,Math.PI*2); ctx.fill();}
   ctx.restore(); return true;});
@@ -264,6 +268,7 @@ function render(t){
   if(!ready) return;
   ctx.clearRect(0,0,w,h);
   ctx.save(); background();
+  feverFX.background(ctx,t,w,h,cells,Math.max(0,(game?.feverUntil??0)-(game?.now??0)));
   for(const p of cells) drawCell(p,game?.holes[p.id]?.entity);
   drawGhosts(t);
   player(t);
@@ -273,11 +278,13 @@ function render(t){
   state.hammers=state.hammers.filter(h=>drawHammer(h,t));
   drawBursts(t);
   survivalFX.draw(ctx,t,w,h,art,()=>{sfx.tone({type:'triangle',freq:880,dur:.19,gain:.052,slide:1500});sfx.tone({type:'sine',freq:1320,dur:.27,gain:.042,when:.03,slide:1980});});
+  feverFX.draw(ctx,t,w,h,art,candy);
   candy.draw(ctx,t);
   ctx.restore();
 }
 
 function refreshHud(){
+  const active=!!game?.feverActive,fg=active?Math.max(0,(game.feverUntil-game.now)/8000*100):(game?.feverGauge??0);$('feverFill').style.width=fg+'%';$('feverValue').textContent=active?((game.feverUntil-game.now)/1000).toFixed(1)+'s / ×3':Math.floor(fg)+'%';$('feverTrack').classList.toggle('active',active);$('feverFill').style.filter=now()-feverFX.chargeAt<330?'brightness(1.8)':'';
   const hp=game?.hp??100;const bar=$('hpFill');bar.style.width=hp+'%';$('hpValue').textContent=hp+' / 100';$('hpTrack').classList.toggle('low',hp<=30);const fx=survivalFX.hpPulse;bar.style.filter=fx&&now()-fx.at<500?`brightness(${1+1.5*(1-(now()-fx.at)/500)}) drop-shadow(0 0 7px ${fx.type==='heal'?'#93ff85':'#ff4e74'})`:'';
   const scoreText=(game?.score??0).toLocaleString();
   $('score').textContent=scoreText;
@@ -291,7 +298,10 @@ function syncEvents(events){
     if(ev.type==='attack'&&p){director.emitAttack({x:p.x,y:p.y-p.width*.2});survivalFX.launch(p,t,ev.id,Math.max(1,ev.landAt-game.now));sfx.tone({type:'sine',freq:540,dur:.13,gain:.035,slide:280});}
     else if(ev.type==='impact'){survivalFX.land(ev.id,t,w,h);state.cameraKick=1.7;state.heroBounce=1;state.heroJoy=0;sfx.tone({type:'sawtooth',freq:160,dur:.23,gain:.075,slide:49,filterFreq:850});}
     else if(ev.type==='trap'&&p){survivalFX.trap(p,t,w,h);state.cameraKick=1.45;state.heroBounce=1;state.hitStreak=0;light.scatter(p.x,p.y,t,42,2.5);sfx.tone({type:'sawtooth',freq:510,dur:.25,gain:.055,slide:125,filterFreq:3000});director.emitSpeech('シャーッ！！');}
-    else if(ev.type==='finish')director.emitFinish();
+    else if(ev.type==='feverCharge')feverFX.charge(t);
+    else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];feverFX.start(t,sfx.ensure());state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}
+    else if(ev.type==='feverEnd'){feverIntensity=1;light.intensity=1;feverFX.end(t);}
+    else if(ev.type==='finish'){feverFX.end(t);director.emitFinish();}
   }
 }
 function tick(t){
@@ -299,6 +309,7 @@ function tick(t){
     const sec=Math.ceil(game.remaining/1000);if(lastHud!==sec){$('time').textContent=sec;$('time').parentElement.classList.toggle('urgent',sec<=10);lastHud=sec;timeScale=Math.min(1.18,timeScale+.08);}
     if(game.finished&&$('results').hidden){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}`;$('results').hidden=false;}
   }
+  feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
   playScheduled(t);if(game)state.scoreShown+=(game.score-state.scoreShown)*.24;scoreScale=lerp(scoreScale,1,.18);timeScale=lerp(timeScale,1,.2);state.cameraKick*=.88;state.heroBounce*=.88;state.heroJoy*=.95;refreshHud();
 }
 
@@ -307,7 +318,7 @@ function loop(t){ tick(t); render(t); frame=requestAnimationFrame(loop); }
 function begin(){
   if(!ready) return;
   sfx.ensure();
-  cancelGesture();light.reset();survivalFX.reset();scheduled=[];ghosts=[];
+  cancelGesture();light.reset();survivalFX.reset();feverFX.reset();feverIntensity=1;scheduled=[];ghosts=[];
   candy.reset();
   game=new SurvivalGame(level);
   start=now();
@@ -320,7 +331,7 @@ function begin(){
 }
 
 function back(){
-  cancelGesture();light.reset();survivalFX.reset();scheduled=[];ghosts=[];
+  cancelGesture();light.reset();survivalFX.reset();feverFX.reset();feverIntensity=1;scheduled=[];ghosts=[];
   candy.reset();
   game=null; menu=true;
   Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
@@ -344,15 +355,16 @@ function onPointerMove(e){if(!enabled()||gesture?.pointer!==e.pointerId)return;e
 function drawGhosts(t){ghosts=ghosts.filter(g=>t<g.at+210);for(const g of ghosts){const p=cells[g.hole],e=game?.holes[g.hole]?.entity;if(!p||(e&&e.id!==g.id))continue;const q=clamp((t-g.at)/210,0,1),mw=p.width*.78,mh=mw*.95;ctx.save();ctx.globalAlpha=1-q;ctx.translate(p.x,p.y-p.width*.33);ctx.rotate(Math.sin(q*11)*.15);ctx.scale(1+.25*Math.sin(q*Math.PI),1-.42*Math.sin(q*Math.PI));image(g.kind==='gold'?'gold_mouse':'mouse',-mw/2,-mh/2,mw,mh);ctx.restore();}}
 function playScheduled(t){while(scheduled.length&&scheduled[0].at<=t){const f=scheduled.shift(),p=cells[f.hole];if(!p||!game)continue;
  if(f.kind==='heal'){survivalFX.heal(p,t,w,h,f.healed);state.heroJoy=1;state.heroBounce=.7;director.emitSpeech('回復にゃー！');continue;}
- director.emitHammer(p.x,p.y-p.width*.25,p.depth,f.kind==='gold'||f.golden);director.emitHit({x:p.x,y:p.y-p.width*.2,depth:p.depth},f.points,f.total,f.chain);
+ const intensity=f.fever?(feverFX.reduced?1.25:1.75):1;director.emitHammer(p.x,p.y-p.width*.25,p.depth,f.kind==='gold'||f.golden||f.fever,intensity);director.emitHit({x:p.x,y:p.y-p.width*.2,depth:p.depth},f.points,f.total,f.chain,intensity);
  if(f.kind==='gold'){survivalFX.gold(p,t,w,h);sfx.tone({type:'triangle',freq:660,dur:.3,gain:.07,slide:1350});director.emitSpeech('お宝にゃー！！');}
  }}
-function queueHits(hits,t){const count=hits.length,step=Math.min(55,Math.max(24,Math.floor(420/Math.max(1,count-1))));let golden=false;for(const [i,r] of hits.entries()){if(r.kind==='gold')golden=true;const at=t+i*step;scheduled.push({...r,at,golden});if(r.kind!=='heal')ghosts.push({at,hole:r.hole,id:r.id,kind:r.kind});}scheduled.sort((a,b)=>a.at-b.at);playScheduled(t);}
-function releaseChain(g,t){const refs=g.finish(game),hits=commitSurvival(game,refs),count=hits.length;queueHits(hits,t);light.release(t,count,w,h,count>1?candy.sprite(count+' CHAIN!!',1):null);$('score').textContent=game.score.toLocaleString();}
+function queueHits(hits,t){const count=hits.length,step=hits.some(r=>r.fever)?Math.min(35,Math.max(5,Math.floor(420/Math.max(1,count-1)))):Math.min(55,Math.max(24,Math.floor(420/Math.max(1,count-1))));let golden=false;for(const [i,r] of hits.entries()){if(r.kind==='gold')golden=true;const at=t+i*step;scheduled.push({...r,at,golden});if(r.kind!=='heal')ghosts.push({at,hole:r.hole,id:r.id,kind:r.kind});}scheduled.sort((a,b)=>a.at-b.at);playScheduled(t);}
+function releaseChain(g,t){const refs=g.finish(game),hits=commitSurvival(game,refs,{chainRelease:true}),count=hits.length;queueHits(hits,t);light.release(t,count,w,h,count>1?candy.sprite(count+' CHAIN!!',1):null);syncEvents(game.drain());$('score').textContent=game.score.toLocaleString();}
 function onPointerUp(e){if(gesture?.pointer!==e.pointerId)return;e.preventDefault();const t=now();tick(t);if(!gesture||!enabled()){cancelGesture();return;}const p=point(e);moveGesture(p,t);const g=gesture;if(!g||!enabled()){cancelGesture();return;}gesture=null;if(g.drag)releaseChain(g,t);else{light.cancel();if(!g.trapped)punchAt(p.x,p.y,g.target&&valid(game,g.target)?g.target:null);}if(canvas.hasPointerCapture?.(e.pointerId))canvas.releasePointerCapture(e.pointerId);}
 function onCancel(e){if(gesture?.pointer===e.pointerId)cancelGesture();}
 canvas.addEventListener('pointerdown',onPointerDown,{passive:false});canvas.addEventListener('pointermove',onPointerMove,{passive:false});canvas.addEventListener('pointerup',onPointerUp,{passive:false});canvas.addEventListener('pointercancel',onCancel);canvas.addEventListener('lostpointercapture',onCancel);window.addEventListener('blur',cancelGesture);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelGesture();});
 
+$('reduceFever').onchange=()=>{feverFX.reduced=$('reduceFever').checked;};
 $('start').onclick=begin;
 $('retry').onclick=begin;
 $('back').onclick=back;

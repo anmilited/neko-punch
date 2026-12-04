@@ -23,14 +23,14 @@ export class CandyScore {
   const mask=document.createElement('canvas');mask.width=width;mask.height=205;const m=mask.getContext('2d');m.font=font;m.textAlign='center';m.textBaseline='middle';m.lineJoin='round';m.strokeStyle=p[0];m.lineWidth=21;m.strokeText(text,x,y);m.fillStyle='#fff8df';m.fillText(text,x,y);
   const v={c,mask,ratio:width/108};this.cache.set(key,v);if(this.cache.size>48)this.cache.delete(this.cache.keys().next().value);return v;
  }
- emit({at,x,y,depth=.5,points,total,streak=1,chain=1,w,h}){
+ emit({at,x,y,depth=.5,points,total,streak=1,chain=1,w,h,intensity=1}){
   const r=this.random,previous=this.last,near=previous&&at-previous.at<240&&Math.hypot(x-previous.x,y-previous.y)<w*.22;
   const strength=clamp(Math.log2(Math.max(1,points/100))*.24+Math.max(0,chain-1)*.09+Math.max(0,streak-1)*.025,0,1.3);
   const side=near?-previous.side:(x<w*.5?1:-1),angle=side*(.10+r()*.12),palette=(Math.floor(this.seq++/2)+Math.floor(depth*3)+Math.floor(strength*2))%palettes.length;
   this.last={at,x,y,side};
   for(const kind of ['gain','total']){
    const big=kind==='total',text=big?Number(total).toLocaleString('en-US'):'+'+Number(points).toLocaleString('en-US'),p=(palette+(big?1:0))%palettes.length;
-   const sprite=this.sprite(text,p),size=Math.min((big?mix(62,100,depth):mix(44,72,depth))*(1+strength*.32)*(.93+r()*.18),w*(big?.72:.54)/sprite.ratio);
+   const sprite=this.sprite(text,p),size=Math.min((big?mix(62,100,depth):mix(44,72,depth))*(1+strength*.32)*(.93+r()*.18)*intensity,w*(big?.72:.54)*intensity/sprite.ratio);
    const xx=big?w*.5+side*w*(.035+r()*.035):clamp(x+side*size*.14,size*sprite.ratio*.30,w-size*sprite.ratio*.30),yy=big?h*.19:y-size*.18;
    const duration=360+r()*55,life=duration+230+r()*55,dx=side*size*(.5+r()*.38),dy=-size*(.85+r()*.5),elastic=.8+r()*.5;
    const sparks=Array.from({length:Math.round((big?13:9)+strength*14)},(_,i)=>({a:i*2.39996+r()*.48,reach:.9+r()*.95,s:.035+r()*.06,phase:r()*.22}));
