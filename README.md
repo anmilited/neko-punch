@@ -43,3 +43,6 @@ Phase 1.1: JUICY PUNCH。公開は GitHub Pages の main / root を設定して�
 
 ## Phase 1.2.1: LIQUID LIGHT TRAIL
 光の軌跡を時間減衰・速度依存・曲線補間の半透明連続リボンへ変更。指先の即時追従、尾の収束、リリース時の収縮・拡散を描画専用で追加。チェイン判定・得点・既存演出・出現バランスは維持。
+
+## Phase 2: CHAIN & SURVIVAL
+HP・ドングリ反撃・お邪魔子猫・回復子猫・黄金ネズミ・区間別チェイン倍率・時間経過難化を追加。survival.mjs / survival-fx.mjs に分離。従来のチェインとキャンディ演出のモジュールを維持。Firebase通信追加なし。
