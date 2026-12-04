@@ -71,3 +71,6 @@
 
 ## Phase 3.4.3 DEMON RECOVERY FORMATION
 魔王専用の回復特化X字陣形。4方向各25%、回復領域20匹。基本15%＋履歴補正（上限45%）、市松・縞同士と回復陣形の連続禁止。通常陣形2〜3匹、投擲間隔1.15倍は維持。調整値は `BOSS.demon.recoveryFormation`、検証は `PHASE343_IMPLEMENTATION_REPORT.md`。
+
+## Phase 3.4.4 DEMON REBALANCE
+魔王ボス戦限定でドングリ15→7.5HP、被弾無敵400→500ms。投擲・衝突演出は維持。回復特化Xの20匹は陣形終了まで残り、一度取得すると再出現しない。通常陣形は2〜3匹のまま。詳細は `PHASE344_IMPLEMENTATION_REPORT.md`。

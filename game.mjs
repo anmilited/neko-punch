@@ -2,12 +2,12 @@ import {BGMController} from './bgm.mjs?v=fever-mix-fix-2';
 import {Game,LEVELS,project,pick,RULES} from './engine.mjs';
 import {CandyScore} from './candy-score.mjs';
 import {Selection,LightTrail,commitChain,valid} from './chain.mjs';
-import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from './survival.mjs?v=demon-balance-342';
+import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from './survival.mjs?v=demon-rebalance-344';
 import {LightBalance} from './light-balance.mjs';
 import {FeverFX} from './fever-fx.mjs?v=starlight-34';
-import {SurvivalFX} from './survival-fx.mjs';
-import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=demon-recovery-343';
-import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=demon-recovery-343';
+import {SurvivalFX} from './survival-fx.mjs?v=demon-rebalance-344';
+import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=demon-rebalance-344';
+import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=demon-rebalance-344';
 const bossFX=new BossFX();
 let storage=null;try{storage=window.localStorage;}catch{}
 const bgm=new BGMController({storage});
@@ -348,7 +348,7 @@ function syncEvents(events){
   for(const ev of events){const p=cells[ev.hole],t=now();
     if(game?.boss)bossFX.event(ev,t,game,sfx);
     if(ev.type==='attack'&&p){director.emitAttack({x:p.x,y:p.y-p.width*.2});survivalFX.launch(p,t,ev.id,Math.max(1,ev.landAt-game.now));sfx.tone({type:'sine',freq:540,dur:.13,gain:.035,slide:280});}
-    else if(ev.type==='impact'){survivalFX.land(ev.id,t,w,h);state.cameraKick=1.7;state.heroBounce=1;state.heroJoy=0;sfx.tone({type:'sawtooth',freq:160,dur:.23,gain:.075,slide:49,filterFreq:850});}
+    else if(ev.type==='impact'){survivalFX.land(ev.id,t,w,h,!game?.boss?.acornDefense||ev.amount>0);state.cameraKick=1.7;state.heroBounce=1;state.heroJoy=0;sfx.tone({type:'sawtooth',freq:160,dur:.23,gain:.075,slide:49,filterFreq:850});}
     else if(ev.type==='trap'&&p){survivalFX.trap(p,t,w,h);state.cameraKick=1.45;state.heroBounce=1;state.hitStreak=0;light.scatter(p.x,p.y,t,42,2.5);sfx.tone({type:'sawtooth',freq:510,dur:.25,gain:.055,slide:125,filterFreq:3000});director.emitSpeech('シャーッ！！');}
     else if(ev.type==='feverCharge')feverFX.charge(t);
     else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];feverFX.start(t,sfx.ensure(),bgm.feverBus||bgm.master);state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}

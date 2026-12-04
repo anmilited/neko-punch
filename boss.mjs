@@ -1,11 +1,11 @@
-import {SurvivalGame,BALANCE,SURVIVAL} from './survival.mjs?v=demon-balance-342';
+import {SurvivalGame,BALANCE,SURVIVAL} from './survival.mjs?v=demon-rebalance-344';
 import {RULES,project} from './engine.mjs';
 // Boss-only tuning; never mutate LEVELS or BALANCE. HP calibrated with tests/boss-sim.mjs.
 export const BOSS=Object.freeze({
  beginner:{name:'暴君デブにゃん王',art:0,hp:1400,feverDamage:.10,durationMs:6000,gaugeGainMultiplier:.70,warning:1000,obstacle:3000,chance:3500,step:230,refill:750,maxObstacles:1,first:'x',weights:{x:4,stripe:3,surround:2,wave:3,paw:4},density:.56,healFactor:1,berserkFactor:1},
  normal:{name:'ぐーたらデブ猫',art:1,hp:5500,feverDamage:.08,durationMs:5000,gaugeGainMultiplier:.60,warning:1000,obstacle:3500,chance:4000,step:230,refill:700,maxObstacles:1,pressure:{defenseRatio:.40,berserkBonus:.10,berserkMaxObstacles:1},first:'wave',weights:{wave:5,paw:5,rotate:3,x:2,stripe:2},density:.38,healFactor:1,berserkFactor:.92},
  hard:{name:'いじわるデブ猫',art:2,hp:12500,feverDamage:.05,durationMs:4000,gaugeGainMultiplier:.50,warning:1000,obstacle:4000,chance:4000,step:230,refill:650,maxObstacles:2,pressure:{defenseRatio:.60,berserkBonus:.10,berserkMaxObstacles:3},first:'checker',weights:{checker:4,rotate:4,stripe:4,surround:2,spiral:3,paw:3},density:.45,healFactor:1,berserkFactor:.9},
- demon:{name:'魔王デブ猫',art:3,hp:30000,feverDamage:.03,durationMs:3000,gaugeGainMultiplier:.40,warning:1000,obstacle:5000,chance:3500,step:230,refill:550,maxObstacles:5,pressure:{defenseRatio:.80,berserkBonus:.10,berserkMaxObstacles:10},first:'spiral',weights:{x:3,wave:2,checker:4,rotate:3,surround:4,paw:3,stripe:4,spiral:5},density:.49,healFactor:1,berserkFactor:.75,throwIntervalMultiplier:1.15,recoveryFormation:Object.freeze({base:.15,step:.05,hardBonus:.15,cap:.45,directions:Object.freeze([['top',1],['bottom',1],['left',1],['right',1]])}),formationHeal:Object.freeze({min:2,max:3,weights:[1,1]})}
+ demon:{name:'魔王デブ猫',art:3,hp:30000,feverDamage:.03,durationMs:3000,gaugeGainMultiplier:.40,warning:1000,obstacle:5000,chance:3500,step:230,refill:550,maxObstacles:5,pressure:{defenseRatio:.80,berserkBonus:.10,berserkMaxObstacles:10},first:'spiral',weights:{x:3,wave:2,checker:4,rotate:3,surround:4,paw:3,stripe:4,spiral:5},density:.49,healFactor:1,berserkFactor:.75,throwIntervalMultiplier:1.15,acornDefense:Object.freeze({damageMultiplier:.5,minInvulnMs:500}),recoveryFormation:Object.freeze({base:.15,step:.05,hardBonus:.15,cap:.45,directions:Object.freeze([['top',1],['bottom',1],['left',1],['right',1]])}),formationHeal:Object.freeze({min:2,max:3,weights:[1,1]})}
 });
 export const PATTERN_NAMES={x:'クロス陣形',wave:'ウェーブ陣形',checker:'市松陣形',rotate:'回転陣形',surround:'包囲陣形',paw:'肉球陣形',stripe:'ストライプ陣形',spiral:'スパイラル陣形',recovery:'回復特化X字陣形'};
 export const isObstacle=pattern=>['x','checker','surround','stripe'].includes(pattern);
@@ -59,14 +59,16 @@ export function bossDamage(points){return Math.max(1,Math.round(10*points/RULES.
 // A single continuous HP value, split into three display layers. Snap only near integer boundaries.
 export function bossGauge(hp,max){const r=Math.max(0,Math.min(1,hp/max)),raw=r*3,nearest=Math.round(raw),v=nearest>0&&Math.abs(raw-nearest)<1e-10?nearest:raw,n=Math.ceil(v);return {stage:n,fill:n?Math.max(0,Math.min(1,v-n+1)):0,ratio:r};}
 export class BossGame extends SurvivalGame{
- constructor(level,rng){super(level,rng);this.cfg={...this.cfg,duration:180};this.boss=BOSS[level];this.bossHp=this.boss.hp;this.berserk=false;this.phaseName='warning';this.pattern=null;this.cycle=0;this.phaseAt=0;this.jobs=[];this.maxChain=0;this.phaseSince=0;this.phaseTimes={normal:0,warning:0,obstacle:0,chance:0,fever:0};this.obstacleRun=0;this.formationCount=0;this.patternCounts={};this.goldPending=false;this.formationHistory=[];this.recoveryDrought=0;this.recoveryDirection=null;this.beginWarning();}
+ constructor(level,rng){super(level,rng);this.cfg={...this.cfg,duration:180};this.boss=BOSS[level];this.bossHp=this.boss.hp;this.berserk=false;this.phaseName='warning';this.pattern=null;this.cycle=0;this.phaseAt=0;this.jobs=[];this.maxChain=0;this.phaseSince=0;this.phaseTimes={normal:0,warning:0,obstacle:0,chance:0,fever:0};this.obstacleRun=0;this.formationCount=0;this.patternCounts={};this.goldPending=false;this.formationHistory=[];this.recoveryDrought=0;this.recoveryDirection=null;this.recoveryDeployedFor=-1;this.beginWarning();}
  get throwIntervalMs(){return super.throwIntervalMs*(this.boss.throwIntervalMultiplier??1);}
+ get acornDamage(){return super.acornDamage*(this.boss.acornDefense?.damageMultiplier??1);}
+ get acornInvulnMs(){return Math.max(super.acornInvulnMs,this.boss.acornDefense?.minInvulnMs??0);}
  get feverDurationMs(){return this.boss.durationMs;}
  get feverGaugeGainMultiplier(){return this.boss.gaugeGainMultiplier;}
  healDeadline(){if(this.boss.formationHeal)return Infinity;return this.lastHealAt+(super.healDeadline()-this.lastHealAt)*this.boss.healFactor;}
  setPhase(name,delay){this.phaseTimes[this.phaseName]+=this.now-this.phaseSince;this.phaseName=name;this.phaseSince=this.now;this.phaseAt=this.now+delay;this.events.push({type:'bossPhase',phase:name,pattern:this.pattern,at:this.now,...(this.pattern==='recovery'?{recoveryDirection:this.recoveryDirection}:{})});}
  retire(e){if(!e||e.hitAt!==null||e.retiring)return;e.retiring=true;e.attackAt=Infinity;e.leaveAt=this.now;e.endAt=this.now+RULES.fall;}
- clearFormation(){this.jobs=[];for(const h of this.holes)if(h.entity?.formation&&h.entity.kind==='trap')this.retire(h.entity);}
+ clearFormation(){this.jobs=[];for(const h of this.holes)if((h.entity?.formation&&h.entity.kind==='trap')||h.entity?.recoveryHeal)this.retire(h.entity);}
  beginWarning(){const b=this.boss,cfg=b.recoveryFormation,prev=cfg?this.formationHistory.at(-1):this.pattern,pressure=pressureSettings(b,this.berserk);
   this.recoveryDirection=null;
   if(cfg){const last=this.formationHistory.at(-1),prob=recoveryProbability(cfg,last,this.recoveryDrought);
@@ -95,9 +97,15 @@ export class BossGame extends SurvivalGame{
   this.clearFormation();this.beginWarning();
  }
  // A recovery region is a single deployment, not an auto-heal or repeating spawn.
- spawnRecoveryRegion(){for(const h of this.holes)if(recoveryRegion(this.cfg.n,h.id)===this.recoveryDirection&&!h.entity)this.placeFormationHeal(h);}
- placeFormationHeal(h){const b=BALANCE[this.level],at=this.now,life=Math.max(SURVIVAL.healMinLife,Math.round(this.cfg.life*(1-b.ramp*.34*this.progress(at))*1.3));
-  h.entity={id:this.nextId++,hole:h.id,kind:'heal',born:at,attackAt:Infinity,latestAttackAt:Infinity,leaveAt:at+life-RULES.fall,endAt:at+life,attacked:false,hitAt:null};this.spawned++;this.lastHealAt=at;
+ spawnRecoveryRegion(){if(this.finished||this.feverActive||this.pattern!=='recovery'||this.phaseName!=='chance'||!this.boss.recoveryFormation||this.recoveryDeployedFor===this.formationCount)return;
+  this.recoveryDeployedFor=this.formationCount;
+  // The entire region was reserved in warning; no new jobs target these holes.
+  // At the deployment boundary, discard any residual old occupant, never overwrite a live recovery ID.
+  for(const h of this.holes)if(recoveryRegion(this.cfg.n,h.id)===this.recoveryDirection){h.entity=null;this.placeFormationHeal(h,true);}
+ }
+
+ placeFormationHeal(h,recoveryHeal=false){const b=BALANCE[this.level],at=this.now,life=Math.max(SURVIVAL.healMinLife,Math.round(this.cfg.life*(1-b.ramp*.34*this.progress(at))*1.3));
+  h.entity={id:this.nextId++,hole:h.id,kind:'heal',born:at,attackAt:Infinity,latestAttackAt:Infinity,leaveAt:recoveryHeal?this.phaseAt:at+life-RULES.fall,endAt:recoveryHeal?this.phaseAt+RULES.fall:at+life,attacked:false,hitAt:null,...(recoveryHeal?{recoveryHeal:true}:{})};this.spawned++;this.lastHealAt=at;
  }
  // Demon only: one quota per deployed formation, never a refill or HP-dependent rescue.
  spawnFormationHeals(){const cfg=this.boss.formationHeal;if(!cfg||this.finished||this.feverActive)return;
@@ -113,7 +121,7 @@ export class BossGame extends SurvivalGame{
   const b=BALANCE[this.level],mix=Math.min(1,at/12000),p=this.progress(at);if(at<4500)return null;const roll=this.rng(),heal=at-this.lastHealAt>=SURVIVAL.healMinGap?Math.min(.55,b.heal*(this.hp<=SURVIVAL.healLowHp?2:1))*mix:0,trap=b.trap*(.65+p*.35)*mix;
   if(roll<heal&&!this.boss.formationHeal)return super.spawn(at,true);if(roll>=heal+trap&&roll<heal+trap+b.gold*mix)this.goldPending=true;return null;
  }
- place(j){const h=this.holes[j.hole];if(h.entity){if(j.kind==='trap'&&h.entity.kind==='mouse'&&!h.entity.retiring&&h.entity.hitAt===null)this.retire(h.entity);return false;}
+ place(j){if(this.pattern==='recovery'&&this.boss.recoveryFormation&&recoveryRegion(this.cfg.n,j.hole)===this.recoveryDirection)return false;const h=this.holes[j.hole];if(h.entity){if(j.kind==='trap'&&h.entity.kind==='mouse'&&!h.entity.retiring&&h.entity.hitAt===null)this.retire(h.entity);return false;}
   // Always reserve at least one hole for guaranteed healing. No all-trap board.
   if(this.holes.filter(h=>!h.entity).length<=(this.boss.formationHeal?.max??1))return false;
   if(j.kind==='trap'&&this.holes.filter(h=>h.entity?.kind==='trap'&&!h.entity.retiring&&h.entity.hitAt===null).length>=Math.max(1,Math.floor(this.holes.length*this.boss.density)))return false;
@@ -126,5 +134,5 @@ export class BossGame extends SurvivalGame{
  startFever(){if(this.finished||this.feverActive)return;this.clearFormation();this.goldPending=false;super.startFever();this.setPhase('fever',Infinity);}
  endFever(){if(!this.feverUntil)return;super.endFever();this.beginWarning();}
  claim(ref,points,chain=1,allowRise=false){const result=super.claim(ref,points,chain,allowRise);if(!result||result.points<=0)return result;this.maxChain=Math.max(this.maxChain,chain,this.feverHitTotal);const before=this.bossHp,damage=Math.min(before,bossDamage(result.points)*(result.fever?this.boss.feverDamage:1));this.bossHp=Math.max(0,before-damage);this.events.push({type:'bossHit',damage,hp:this.bossHp,hole:ref.hole,id:ref.id});const from=bossGauge(before,this.boss.hp).stage,to=bossGauge(this.bossHp,this.boss.hp).stage;if(to>0&&to<from)this.events.push({type:'bossStageBreak',from,to,at:this.now});if(!this.berserk&&this.bossHp>0&&this.bossHp<=this.boss.hp*.3){this.berserk=true;this.events.push({type:'bossBerserk',at:this.now});}if(this.bossHp===0)this.finish('victory');return result;}
- finish(reason){if(this.finished)return;this.phaseTimes[this.phaseName]+=this.now-this.phaseSince;this.jobs=[];this.goldPending=false;this.phaseAt=Infinity;this.formationHistory=[];this.recoveryDrought=0;this.recoveryDirection=null;super.finish(reason);}
+ finish(reason){if(this.finished)return;this.phaseTimes[this.phaseName]+=this.now-this.phaseSince;this.jobs=[];this.goldPending=false;this.phaseAt=Infinity;this.formationHistory=[];this.recoveryDrought=0;this.recoveryDirection=null;this.recoveryDeployedFor=-1;for(const h of this.holes)if(h.entity?.recoveryHeal)h.entity=null;super.finish(reason);}
 }

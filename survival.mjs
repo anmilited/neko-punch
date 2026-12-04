@@ -14,6 +14,8 @@ export const feverCharge=n=>n>=10?50:n>=6?35:n>=4?20:n===3?12:n===2?8:0;
 export class SurvivalGame extends Game{
  constructor(level,rng){super(level,rng);this.hp=SURVIVAL.hp;this.maxHp=SURVIVAL.hp;this.projectiles=[];this.reason=null;this.lastHealAt=0;this.nextFireAt=SURVIVAL.grace;this.nextDamageAt=0;this.feverGauge=0;this.feverUntil=0;this.feverStarted=0;this.feverCount=0;this.feverHitTotal=0;this.lastFeverTotal=0;this.feverSessionScore=0;this.lastFeverScore=0;this.refillAt=[];this.lastFeverGold=-Infinity;}
  get throwIntervalMs(){return BALANCE[this.level].fireGap;}
+ get acornDamage(){return BALANCE[this.level].damage;}
+ get acornInvulnMs(){return BALANCE[this.level].invuln;}
  get feverDurationMs(){return FEVER.duration;}
  get feverGaugeGainMultiplier(){return 1;}
  get feverActive(){return !this.finished&&this.feverUntil>this.now;}
@@ -43,7 +45,7 @@ export class SurvivalGame extends Game{
  finish(reason){if(this.finished)return;if(this.feverUntil){this.lastFeverTotal=this.feverHitTotal;this.lastFeverScore=this.feverSessionScore;this.feverSessionScore=0;this.feverHitTotal=0;this.events.push({type:'feverEnd',at:this.now,count:this.lastFeverTotal,score:this.lastFeverScore});}this.finished=true;this.reason=reason;this.feverUntil=0;this.feverGauge=0;this.refillAt=[];this.projectiles.length=0;this.events.push({type:'finish',reason});}
  damage(amount,type,extra={}){if(this.finished||this.feverActive)return 0;const before=this.hp;this.hp=Math.max(0,this.hp-amount);this.events.push({type,amount:before-this.hp,hp:this.hp,...extra});if(!this.hp)this.finish('death');return before-this.hp;}
  recover(){if(this.finished||this.feverActive)return 0;const n=Math.min(BALANCE[this.level].recovery,this.maxHp-this.hp);this.hp+=n;return n;}
- land(p){if(this.finished||this.feverActive)return 0;if(this.now<this.nextDamageAt){this.events.push({type:'impact',...p,amount:0,hp:this.hp,blocked:true});return 0;}this.nextDamageAt=this.now+BALANCE[this.level].invuln;return this.damage(BALANCE[this.level].damage,'impact',{...p,blocked:false});}
+ land(p){if(this.finished||this.feverActive)return 0;if(this.now<this.nextDamageAt){this.events.push({type:'impact',...p,amount:0,hp:this.hp,blocked:true});return 0;}this.nextDamageAt=this.now+this.acornInvulnMs;return this.damage(this.acornDamage,'impact',{...p,blocked:false});}
  // Chronological processing also covers dropped frames. Never launch a retired mouse.
  advance(t){if(this.finished)return;const end=this.cfg.duration*1000,goal=Math.max(this.now,Math.min(t,end)),b=BALANCE[this.level];
   if(this.feverActive){this.advanceFever(goal);if(this.finished||this.feverActive||this.now>=goal)return;}

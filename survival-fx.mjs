@@ -8,7 +8,7 @@ export class SurvivalFX{
  constructor(random=Math.random){this.rng=random;this.reset();}
  reset(){this.flights=[];this.bottles=[];this.bursts=[];this.bits=[];this.pool=[];this.slashes=[];this.sweeps=[];this.reactions=[];this.pending=[];this.hpPulse=null;}
  launch(p,t,id,life){this.flights.push({id,at:t,life,x:p.x,y:p.y-p.width*.42,size:Math.max(16,p.width*.36),rot:this.rng()*2-1});this.burst(p.x,p.y-p.width*.4,t,'throw',p.width*.65,22);}
- land(id,t,w,h){this.flights=this.flights.filter(p=>p.id!==id);this.burst(w*.5,h*.79,t,'impact',Math.min(w,h)*.49,105);this.hpPulse={at:t,type:'impact'};}
+ land(id,t,w,h,damaged=true){this.flights=this.flights.filter(p=>p.id!==id);this.burst(w*.5,h*.79,t,'impact',Math.min(w,h)*.49,105);if(damaged)this.hpPulse={at:t,type:'impact'};}
  trap(p,t,w,h){this.reactions.push({at:t,p,kind:'trap',life:390});this.burst(p.x,p.y-p.width*.36,t,'trap',p.width*1.5,45);this.slashes.push({at:t,life:510,angle:(this.rng()-.5)*.32});this.burst(w*.5,h*.58,t,'trap',Math.min(w,h)*.38,65);this.hpPulse={at:t,type:'trap'};}
  heal(p,t,w,h,amount){this.bottles.push({at:t,p,life:180,rot:(this.rng()-.5)*.4});this.reactions.push({at:t,p,kind:'heal',life:480});this.pending.push({at:t+180,x:p.x,y:p.y-p.width*.80,w,h,amount});this.hpPulse={at:t,type:'heal'};}
  gold(p,t,w,h){this.sweeps.push({at:t,life:640,x:p.x,y:p.y-p.width*.35});this.burst(p.x,p.y-p.width*.35,t,'gold',Math.min(w,h)*.45,150);this.burst(w*.5,h*.48,t+90,'gold',Math.min(w,h)*.58,85);}
