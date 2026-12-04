@@ -46,3 +46,6 @@ Phase 1.1: JUICY PUNCH。公開は GitHub Pages の main / root を設定して�
 
 ## Phase 2: CHAIN & SURVIVAL
 HP・ドングリ反撃・お邪魔子猫・回復子猫・黄金ネズミ・区間別チェイン倍率・時間経過難化を追加。survival.mjs / survival-fx.mjs に分離。従来のチェインとキャンディ演出のモジュールを維持。Firebase通信追加なし。
+
+## Phase 2.1: SURVIVAL BALANCE
+反撃猶予・発射分散・着弾クールダウン、時間基準の回復保証、HP30以下補正、お邪魔HP1とロック完全解除。同一ジェスチャーで再構築可能。盤面密度・既存演出を維持。詳細は実装報告書。
