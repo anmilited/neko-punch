@@ -47,3 +47,6 @@
 
 ## FEVER MIX FIX 2
 フィーバー時も戦闘曲の再生状態と音量を変更しない。専用音のみ従来比40%で重ねる。バージョン付きJSでキャッシュ対策。詳細は FEVER_MIX_FIX_2_REPORT.md。
+
+## Phase 3.1: BOSS ENDURANCE UPDATE
+ボス戦180秒、フィーバー対ボス補正10/8/5/3%、単一の3段階HPゲージ・残像・段階突破。通常ダメージ、BGM、陣形、得点・フィーバー仕様は維持。詳細は PHASE31_IMPLEMENTATION_REPORT.md。

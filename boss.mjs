@@ -2,10 +2,10 @@ import {SurvivalGame,BALANCE,SURVIVAL} from './survival.mjs';
 import {RULES,project} from './engine.mjs';
 // Boss-only tuning; never mutate LEVELS or BALANCE. HP calibrated with tests/boss-sim.mjs.
 export const BOSS=Object.freeze({
- beginner:{name:'暴君デブにゃん王',art:0,hp:1400,normal:15000,warning:1000,obstacle:3000,chance:3500,patterns:['x','line'],density:.56,healFactor:1,berserkFactor:1},
- normal:{name:'ぐーたらデブ猫',art:1,hp:5500,normal:15000,warning:1000,obstacle:3500,chance:4000,patterns:['wave','bonus'],density:.38,healFactor:1,berserkFactor:.92},
- hard:{name:'いじわるデブ猫',art:2,hp:12500,normal:14500,warning:1000,obstacle:4000,chance:4000,patterns:['checker','rotate','surround'],density:.45,healFactor:1,berserkFactor:.9},
- demon:{name:'魔王デブ猫',art:3,hp:30000,normal:11500,warning:1000,obstacle:5000,chance:3500,patterns:['compound','surround','rotate','checker','x'],density:.49,healFactor:1,berserkFactor:.75}
+ beginner:{name:'暴君デブにゃん王',art:0,hp:1400,feverDamage:.10,normal:15000,warning:1000,obstacle:3000,chance:3500,patterns:['x','line'],density:.56,healFactor:1,berserkFactor:1},
+ normal:{name:'ぐーたらデブ猫',art:1,hp:5500,feverDamage:.08,normal:15000,warning:1000,obstacle:3500,chance:4000,patterns:['wave','bonus'],density:.38,healFactor:1,berserkFactor:.92},
+ hard:{name:'いじわるデブ猫',art:2,hp:12500,feverDamage:.05,normal:14500,warning:1000,obstacle:4000,chance:4000,patterns:['checker','rotate','surround'],density:.45,healFactor:1,berserkFactor:.9},
+ demon:{name:'魔王デブ猫',art:3,hp:30000,feverDamage:.03,normal:11500,warning:1000,obstacle:5000,chance:3500,patterns:['compound','surround','rotate','checker','x'],density:.49,healFactor:1,berserkFactor:.75}
 });
 export const PATTERN_NAMES={x:'X字陣形',line:'整列陣形',wave:'ウェーブ陣形',rotate:'回転陣形',surround:'包囲陣形',checker:'市松陣形',bonus:'ボーナス陣形',compound:'複合陣形'};
 export function bossProject(n,w,h){return project(n,w,h*.76).map(p=>({...p,y:h*.49+(p.y-h*.76*.285)*.86,height:p.height*.86}));}
@@ -37,8 +37,10 @@ export function formation(n,pattern,density=.45){
  return order.sort((a,b)=>a.step-b.step);
 }
 export function bossDamage(points){return Math.max(1,Math.round(10*points/RULES.points));}
+// A single continuous HP value, split into three display layers. Snap only near integer boundaries.
+export function bossGauge(hp,max){const r=Math.max(0,Math.min(1,hp/max)),raw=r*3,nearest=Math.round(raw),v=nearest>0&&Math.abs(raw-nearest)<1e-10?nearest:raw,n=Math.ceil(v);return {stage:n,fill:n?Math.max(0,Math.min(1,v-n+1)):0,ratio:r};}
 export class BossGame extends SurvivalGame{
- constructor(level,rng){super(level,rng);this.cfg={...this.cfg,duration:120};this.boss=BOSS[level];this.bossHp=this.boss.hp;this.berserk=false;this.phaseName='normal';this.pattern=null;this.cycle=0;this.phaseAt=this.boss.normal;this.jobs=[];this.maxChain=0;this.phaseSince=0;this.phaseTimes={normal:0,warning:0,obstacle:0,chance:0,fever:0};}
+ constructor(level,rng){super(level,rng);this.cfg={...this.cfg,duration:180};this.boss=BOSS[level];this.bossHp=this.boss.hp;this.berserk=false;this.phaseName='normal';this.pattern=null;this.cycle=0;this.phaseAt=this.boss.normal;this.jobs=[];this.maxChain=0;this.phaseSince=0;this.phaseTimes={normal:0,warning:0,obstacle:0,chance:0,fever:0};}
  healDeadline(){return this.lastHealAt+(super.healDeadline()-this.lastHealAt)*this.boss.healFactor;}
  setPhase(name,delay){this.phaseTimes[this.phaseName]+=this.now-this.phaseSince;this.phaseName=name;this.phaseSince=this.now;this.phaseAt=this.now+delay;this.events.push({type:'bossPhase',phase:name,pattern:this.pattern,at:this.now});}
  retire(e){if(!e||e.hitAt!==null||e.retiring)return;e.retiring=true;e.attackAt=Infinity;e.leaveAt=this.now;e.endAt=this.now+RULES.fall;}
@@ -60,6 +62,6 @@ export class BossGame extends SurvivalGame{
  advance(t){if(this.finished)return;const goal=Math.max(this.now,Math.min(t,this.cfg.duration*1000));while(!this.finished){const boundary=Math.min(goal,this.phaseAt,...this.jobs.map(j=>j.at),this.feverActive?this.feverUntil:Infinity);super.advance(boundary);if(this.finished)break;if(!this.feverActive&&this.now>=this.phaseAt)this.nextPhase();if(!this.feverActive)this.runJobs();if(this.now>=goal)break;}}
  startFever(){if(this.finished||this.feverActive)return;this.clearFormation();super.startFever();this.pattern=null;this.setPhase('fever',Infinity);}
  endFever(){if(!this.feverUntil)return;super.endFever();this.pattern=null;this.setPhase('normal',this.boss.normal);}
- claim(ref,points,chain=1,allowRise=false){const result=super.claim(ref,points,chain,allowRise);if(!result||result.points<=0)return result;this.maxChain=Math.max(this.maxChain,chain,this.feverHitTotal);const damage=Math.min(this.bossHp,bossDamage(result.points));this.bossHp-=damage;this.events.push({type:'bossHit',damage,hp:this.bossHp,hole:ref.hole,id:ref.id});if(!this.berserk&&this.bossHp>0&&this.bossHp<=this.boss.hp*.3){this.berserk=true;this.events.push({type:'bossBerserk',at:this.now});}if(this.bossHp===0)this.finish('victory');return result;}
+ claim(ref,points,chain=1,allowRise=false){const result=super.claim(ref,points,chain,allowRise);if(!result||result.points<=0)return result;this.maxChain=Math.max(this.maxChain,chain,this.feverHitTotal);const before=this.bossHp,damage=Math.min(before,bossDamage(result.points)*(result.fever?this.boss.feverDamage:1));this.bossHp=Math.max(0,before-damage);this.events.push({type:'bossHit',damage,hp:this.bossHp,hole:ref.hole,id:ref.id});const from=bossGauge(before,this.boss.hp).stage,to=bossGauge(this.bossHp,this.boss.hp).stage;if(to>0&&to<from)this.events.push({type:'bossStageBreak',from,to,at:this.now});if(!this.berserk&&this.bossHp>0&&this.bossHp<=this.boss.hp*.3){this.berserk=true;this.events.push({type:'bossBerserk',at:this.now});}if(this.bossHp===0)this.finish('victory');return result;}
  finish(reason){if(this.finished)return;this.phaseTimes[this.phaseName]+=this.now-this.phaseSince;this.jobs=[];this.phaseAt=Infinity;super.finish(reason);}
 }
