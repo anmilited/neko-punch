@@ -1,4 +1,6 @@
-import {Game,LEVELS,project,pick} from './engine.mjs';
+import {Game,LEVELS,project,pick,RULES} from './engine.mjs';
+import {CandyScore} from './candy-score.mjs';
+const candy=new CandyScore();
 const $=id=>document.getElementById(id);
 const canvas=$('field');
 const ctx=canvas.getContext('2d');
@@ -75,9 +77,8 @@ class JuiceDirector{
     for(let i=0;i<3;i++) state.flashes.push({at:t+12*i,x:pos.x+rand(18,-18),y:pos.y+rand(18,-18),size:base*(1+i*.2),rot:rand(Math.PI),color:i%2?'warm':'pink'});
     // Rings
     for(let i=0;i<4;i++) state.rings.push({at:t+18*i,x:pos.x,y:pos.y,size:base*(.35+i*.22),w:6+i*1.5,color:i%2?PALETTE.yellow:PALETTE.white,duration:380+80*i});
-    // Texts
-    state.texts.push({at:t,text:`+${points}`,x:pos.x+rand(28,-28),y:pos.y-base*.12,size:lerp(34,68,depth),fill:'#fff38c',stroke:'#c6522b',duration:820,kind:'gain'});
-    state.texts.push({at:t+36,text:`${game.score.toLocaleString()}`,x:w*.5+rand(22,-22),y:h*.17+rand(14,-14),size:lerp(54,108,depth),fill:'#fff8e6',stroke:'#ff4c8b',duration:520,kind:'mega'});
+    // Independent score effect tracks; HUD remains authoritative.
+    candy.emit({at:t,x:pos.x,y:pos.y,depth,points,total:game.score,streak:state.hitStreak,w,h});
     // particles
     for(let i=0;i<Math.round(26+depth*18+Math.random()*12);i++){
       const a=rand(Math.PI*2), sp=rand(9,2.5)*(1+depth*.6);
@@ -134,7 +135,7 @@ function resize(){
 new ResizeObserver(resize).observe(canvas);
 
 function load(n){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>{art[n]=i;resolve()};i.onerror=()=>reject(Error(n));i.src=`assets/${n}.webp`;});}
-Promise.all(names.map(load)).then(()=>{ready=true;resize();$('start').disabled=false;$('start').textContent='JUICY PUNCH開始！';loop(now());}).catch(e=>{$('error').textContent='素材の読み込みに失敗しました: '+e.message;$('start').textContent='再読み込みしてください';});
+Promise.all(names.map(load)).then(()=>{ready=true;resize();$('start').disabled=false;$('start').textContent='CANDY PUNCH開始！';loop(now());}).catch(e=>{$('error').textContent='素材の読み込みに失敗しました: '+e.message;$('start').textContent='再読み込みしてください';});
 
 function image(n,x,y,ww,hh){ctx.drawImage(art[n],x,y,ww,hh)}
 
@@ -256,6 +257,7 @@ function render(t){
   applyCamera(t);
   state.hammers=state.hammers.filter(h=>drawHammer(h,t));
   drawBursts(t);
+  candy.draw(ctx,t);
   ctx.restore();
 }
 
@@ -271,7 +273,7 @@ function syncEvents(events){
   for(const ev of events){
     if(ev.type==='hit'){
       const p=cells[ev.hole];
-      director.emitHit({x:p.x,y:p.y-p.width*.2,depth:p.depth},100);
+      director.emitHit({x:p.x,y:p.y-p.width*.2,depth:p.depth},RULES.points);
     }else if(ev.type==='attack'){
       const p=cells[ev.hole];
       director.emitAttack({x:p.x,y:p.y-p.width*.2});
@@ -303,6 +305,7 @@ function loop(t){ tick(t); render(t); frame=requestAnimationFrame(loop); }
 function begin(){
   if(!ready) return;
   sfx.ensure();
+  candy.reset();
   game=new Game(level);
   start=now();
   game.advance(0);
@@ -314,6 +317,7 @@ function begin(){
 }
 
 function back(){
+  candy.reset();
   game=null; menu=true;
   Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
   $('results').hidden=true; $('confirm').hidden=true; $('hud').hidden=true; $('hint').hidden=true; $('menu').hidden=false; cells=project(LEVELS[level].n,w,h);
