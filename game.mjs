@@ -5,6 +5,11 @@ import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from
 import {LightBalance} from './light-balance.mjs';
 import {FeverFX} from './fever-fx.mjs';
 import {SurvivalFX} from './survival-fx.mjs';
+import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs';
+import {BossFX} from './boss-fx.mjs';
+const bossFX=new BossFX();
+let mode='normal';
+function layout(n){return game?.boss?bossProject(n,w,h):project(n,w,h);}
 const survivalFX=new SurvivalFX();
 const feverFX=new FeverFX();
 const exposure=new LightBalance();
@@ -18,7 +23,8 @@ const ctx=canvas.getContext('2d');
 
 const names=[
   'meadow','player','paw_left','paw_right','paw_fx','hole','hole_front','mouse','grass','fence','flowers',
-  'hammer','hammer_gold','bubble','paw_coin','trap_cat','trap_angry','heal_cat','heal_happy','gold_mouse','bottle','heart_fx','acorn'
+  'hammer','hammer_gold','bubble','paw_coin','trap_cat','trap_angry','heal_cat','heal_happy','gold_mouse','bottle','heart_fx','acorn',
+  ...Array.from({length:4},(_,i)=>['boss_'+i+'_idle','boss_'+i+'_angry']).flat()
 ];
 const art={};
 let ready=false,game=null,level='normal',cells=[],w=1,h=1,start=0,frame=0,lastHud=-1,menu=true;
@@ -110,7 +116,7 @@ class JuiceDirector{
   emitFinish(){
     const t=now();
     for(let i=0;i<80;i++) state.particles.push({at:t,x:w*(.15+.7*Math.random()),y:h*(.16+.48*Math.random()),vx:rand(6,-6),vy:rand(-7,1),g:.08,life:rand(1200,700),size:rand(18,8),shape:i%4===0?'coin':'star',color:i%2?'gold':'pink'});
-    state.texts.push({at:t,text:game?.reason==='death'?'GAME OVER':'TIME UP!',x:w*.5,y:h*.32,size:Math.min(w*.11,120),fill:'#fff4be',stroke:'#ff4f96',duration:1000,kind:'banner'});
+    state.texts.push({at:t,text:game?.reason==='victory'?'BOSS CLEAR!!':game?.reason==='death'?'GAME OVER':'TIME UP!',x:w*.5,y:h*.32,size:Math.min(w*.11,120),fill:'#fff4be',stroke:'#ff4f96',duration:1000,kind:'banner'});
     this.emitSpeech(pickSpeech('finish'),'streak');
     sfx.finish();
   }
@@ -142,7 +148,7 @@ function resize(){
   cancelGesture();light.reset();
   const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
   w=r.width;h=r.height;canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);
-  cells=project(game?.cfg.n||LEVELS[level].n,w,h);
+  cells=layout(game?.cfg.n||LEVELS[level].n);
   if(ready)render(now());
 }
 new ResizeObserver(resize).observe(canvas);
@@ -208,7 +214,7 @@ function drawCell(p,e){
 }
 
 function heroOrigin(){
-  const pw=Math.min(w*.54,h*.36), ph=pw*art.player.height/art.player.width, base=h+ph*.07; return {pw,ph,base};
+  const pw=game?.boss?Math.min(w*.40,h*.25):Math.min(w*.54,h*.36), ph=pw*art.player.height/art.player.width, base=h+ph*.07; return {pw,ph,base};
 }
 
 function player(t){
@@ -272,6 +278,7 @@ function render(t){
   ctx.clearRect(0,0,w,h);
   ctx.save(); background();
   feverFX.background(ctx,t,w,h,cells,Math.max(0,(game?.feverUntil??0)-(game?.now??0)));
+  bossFX.draw(ctx,t,w,h,game,cells,art,candy);
   for(const p of cells) drawCell(p,game?.holes[p.id]?.entity);
   drawGhosts(t);
   player(t);
@@ -288,6 +295,7 @@ function render(t){
 
 function refreshHud(){
   const active=!!game?.feverActive,fg=active?Math.max(0,(game.feverUntil-game.now)/8000*100):(game?.feverGauge??0);$('feverFill').style.width=fg+'%';$('feverValue').textContent=active?((game.feverUntil-game.now)/1000).toFixed(1)+'s / ×3':Math.floor(fg)+'%';$('feverTrack').classList.toggle('active',active);$('feverFill').style.filter=now()-feverFX.chargeAt<330?'brightness(1.8)':'';$('feverChain').hidden=!active;$('feverChain').textContent=(game?.feverHitTotal??0)+' CHAIN!!';$('hint').textContent=active?'FEVER!! なぞって即パンチ！':'タップ／なぞって離す！';
+  const boss=game?.boss;$('bossTrack').hidden=!boss;if(boss){$('bossName').textContent=boss.name;$('bossHp').textContent=game.bossHp.toLocaleString()+' / '+boss.hp.toLocaleString();$('bossFill').style.width=(game.bossHp/boss.hp*100)+'%';$('bossTrack').classList.toggle('rage',game.berserk);$('bossStatus').textContent=game.feverActive?'FEVER!!':game.phaseName==='warning'?'予兆：'+PATTERN_NAMES[game.pattern]:game.phaseName==='obstacle'?PATTERN_NAMES[game.pattern]:game.phaseName==='chance'?'攻撃チャンス！':'ネズミを叩いて討伐！';}
   const hp=game?.hp??100;const bar=$('hpFill');bar.style.width=hp+'%';$('hpValue').textContent=hp+' / 100';$('hpTrack').classList.toggle('low',hp<=30);const fx=survivalFX.hpPulse;bar.style.filter=fx&&now()-fx.at<500?`brightness(${1+1.5*(1-(now()-fx.at)/500)}) drop-shadow(0 0 7px ${fx.type==='heal'?'#93ff85':'#ff4e74'})`:'';
   const scoreText=(game?.score??0).toLocaleString();
   $('score').textContent=scoreText;
@@ -298,6 +306,7 @@ function refreshHud(){
 
 function syncEvents(events){
   for(const ev of events){const p=cells[ev.hole],t=now();
+    if(game?.boss)bossFX.event(ev,t,game,sfx);
     if(ev.type==='attack'&&p){director.emitAttack({x:p.x,y:p.y-p.width*.2});survivalFX.launch(p,t,ev.id,Math.max(1,ev.landAt-game.now));sfx.tone({type:'sine',freq:540,dur:.13,gain:.035,slide:280});}
     else if(ev.type==='impact'){survivalFX.land(ev.id,t,w,h);state.cameraKick=1.7;state.heroBounce=1;state.heroJoy=0;sfx.tone({type:'sawtooth',freq:160,dur:.23,gain:.075,slide:49,filterFreq:850});}
     else if(ev.type==='trap'&&p){survivalFX.trap(p,t,w,h);state.cameraKick=1.45;state.heroBounce=1;state.hitStreak=0;light.scatter(p.x,p.y,t,42,2.5);sfx.tone({type:'sawtooth',freq:510,dur:.25,gain:.055,slide:125,filterFreq:3000});director.emitSpeech('シャーッ！！');}
@@ -311,9 +320,9 @@ function syncEvents(events){
 function tick(t){
   if(game){if(!game.finished)game.advance(t-start);gesture?.prune(game);syncEvents(game.drain());syncGestureMode(t);if(light.active)light.active.count=gesture?.fever?Math.min(30,game.feverHitTotal):(gesture?.refs.size??0);
     const sec=Math.ceil(game.remaining/1000);if(lastHud!==sec){$('time').textContent=sec;$('time').parentElement.classList.toggle('urgent',sec<=10);lastHud=sec;timeScale=Math.min(1.18,timeScale+.08);}
-    if(game.finished&&$('results').hidden){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}${game.feverCount?` / LAST FEVER +${game.lastFeverScore.toLocaleString()} / ${game.lastFeverTotal} CHAIN!!`:""}`;$('results').hidden=false;}
+    if(game.finished&&$('results').hidden){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='victory'?'BOSS CLEAR!!':game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}${game.feverCount?` / LAST FEVER +${game.lastFeverScore.toLocaleString()} / ${game.lastFeverTotal} CHAIN!!`:""}`;if(game.boss)$('summary').textContent+=` / ${game.boss.name} ${game.reason==='victory'?'討伐成功':'討伐失敗'} / ${(game.now/1000).toFixed(1)}秒 / MAX ${game.maxChain} CHAIN / FEVER ${game.feverCount}回`;$('results').hidden=false;}
   }
-  feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
+  bossFX.update(game,sfx.ctx);feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
   playScheduled(t);if(game)state.scoreShown+=(game.score-state.scoreShown)*.24;scoreScale=lerp(scoreScale,1,.18);timeScale=lerp(timeScale,1,.2);state.cameraKick*=.88;state.heroBounce*=.88;state.heroJoy*=.95;refreshHud();
 }
 
@@ -322,20 +331,20 @@ function loop(t){ tick(t); render(t); frame=requestAnimationFrame(loop); }
 function begin(){
   if(!ready) return;
   sfx.ensure();
-  cancelGesture();light.reset();survivalFX.reset();feverFX.reset();exposure.reset();feverIntensity=1;scheduled=[];ghosts=[];
+  cancelGesture();light.reset();survivalFX.reset();feverFX.reset();bossFX.reset();exposure.reset();feverIntensity=1;scheduled=[];ghosts=[];
   candy.reset();
-  game=new SurvivalGame(level);
+  game=mode==='boss'?new BossGame(level):new SurvivalGame(level);
   start=now();
   game.advance(0);
   lastHud=-1; menu=false;
-  cells=project(game.cfg.n,w,h);
+  cells=layout(game.cfg.n);
   Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
   $('menu').hidden=true; $('results').hidden=true; $('confirm').hidden=true; $('hud').hidden=false; $('hint').hidden=false;
-  $('score').textContent='0'; $('time').textContent=game.cfg.duration; $('hud').dataset.phase='chain';
+  $('score').textContent='0'; $('time').textContent=game.cfg.duration; $('hud').dataset.phase=game.boss?'boss':'chain';refreshHud();
 }
 
 function back(){
-  cancelGesture();light.reset();survivalFX.reset();feverFX.reset();exposure.reset();feverIntensity=1;scheduled=[];ghosts=[];
+  cancelGesture();light.reset();survivalFX.reset();feverFX.reset();bossFX.reset();exposure.reset();feverIntensity=1;scheduled=[];ghosts=[];
   candy.reset();
   game=null; menu=true;
   Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
@@ -377,6 +386,7 @@ function onPointerUp(e){if(gesture?.pointer!==e.pointerId)return;e.preventDefaul
 function onCancel(e){if(gesture?.pointer===e.pointerId)cancelGesture();}
 canvas.addEventListener('pointerdown',onPointerDown,{passive:false});canvas.addEventListener('pointermove',onPointerMove,{passive:false});canvas.addEventListener('pointerup',onPointerUp,{passive:false});canvas.addEventListener('pointercancel',onCancel);canvas.addEventListener('lostpointercapture',onCancel);window.addEventListener('blur',cancelGesture);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelGesture();});
 
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;for(const v of document.querySelectorAll('[data-mode]'))v.setAttribute('aria-pressed',String(v===b));};
 $('reduceFever').onchange=()=>{feverFX.reduced=$('reduceFever').checked;};
 $('start').onclick=begin;
 $('retry').onclick=begin;

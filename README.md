@@ -31,6 +31,8 @@
 ## Phase 2.2.1: INFINITE FEVER CHAIN
 フィーバー中のみ接触即時攻撃・掃引、ストローク内の既存倍率段階（遡及なし）、累積撃破数と節目/終了演出、得点文字の不透明度0.5倍。通常ルール・発動条件・持続時間・光の演出・BGMを維持。
 
-
 ## Phase 2.2.2: FEVER LIGHT BALANCE
 フィーバー中の個別得点文字と節目文字の生成を停止（通常時CANDY SCORE BURSTは維持）。確定得点のみをセッション集計し、終了時に800msのFEVER TOTAL BURSTを表示。GVS式の動的光量予算で広域白色ブルームを優先調整、色付きリングと粒子・ハンマー・流体リボンを維持。得点倍率・操作・バランス変更なし。Firebase追加通信なし。
+
+## Phase 3: BOSS BATTLE
+タイトルで通常 / ボス戦を選択。`boss.mjs` の BOSS にHP・陣形・時間・回復補正・バーサク頻度を集約。既存 SurvivalGame を継承し120秒制、確定ネズミ撃破からのみボスダメージ。陣形・予兆・攻撃チャンス、フィーバー割込、専用BGM、4ボスの承認済み通常/怒り素材を追加。通常モードの60秒・既存モジュールは維持。初期HPは模擬操作による討伐時間を基に調整。`node --test tests/*.test.mjs`、`node tests/boss-sim.mjs`、`python tests/boss_browser.py`。詳細は PHASE3_IMPLEMENTATION_REPORT.md。
