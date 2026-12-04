@@ -1,5 +1,8 @@
 import {Game,LEVELS,project,pick,RULES} from './engine.mjs';
 import {CandyScore} from './candy-score.mjs';
+import {Selection,LightTrail,commitChain,valid} from './chain.mjs';
+const light=new LightTrail();
+let gesture=null,scheduled=[],ghosts=[];
 const candy=new CandyScore();
 const $=id=>document.getElementById(id);
 const canvas=$('field');
@@ -62,7 +65,7 @@ class JuiceDirector{
   emitSpeech(text,type='hit'){
     state.speeches.push({text,type,at:now(),wiggle:rand(Math.PI*2),x:0,y:0});
   }
-  emitHit(pos,points){
+  emitHit(pos,points,total=game.score,chain=1){
     const t=now();
     const depth=pos.depth??.5;
     const base=lerp(60,150,depth);
@@ -78,7 +81,7 @@ class JuiceDirector{
     // Rings
     for(let i=0;i<4;i++) state.rings.push({at:t+18*i,x:pos.x,y:pos.y,size:base*(.35+i*.22),w:6+i*1.5,color:i%2?PALETTE.yellow:PALETTE.white,duration:380+80*i});
     // Independent score effect tracks; HUD remains authoritative.
-    candy.emit({at:t,x:pos.x,y:pos.y,depth,points,total:game.score,streak:state.hitStreak,w,h});
+    candy.emit({at:t,x:pos.x,y:pos.y,depth,points,total,chain,streak:state.hitStreak,w,h});
     // particles
     for(let i=0;i<Math.round(26+depth*18+Math.random()*12);i++){
       const a=rand(Math.PI*2), sp=rand(9,2.5)*(1+depth*.6);
@@ -89,7 +92,7 @@ class JuiceDirector{
     // speech occasionally / streaks
     if(Math.random()<.2) this.emitSpeech(pickSpeech('hit'));
     if(game.hits>0 && game.hits%10===0) this.emitSpeech(pickSpeech('streak'),'streak');
-    sfx.hit(.9+depth*.3);
+    sfx.hit(.9+depth*.3+Math.min(.45,(chain-1)*.035));
   }
   emitAttack(pos){
     const t=now();
@@ -127,6 +130,7 @@ function pickSpeech(group){const arr=SPEECHES[group]||SPEECHES.hit; return arr[(
 function now(){return performance.now()}
 
 function resize(){
+  cancelGesture();light.reset();
   const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
   w=r.width;h=r.height;canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);
   cells=project(game?.cfg.n||LEVELS[level].n,w,h);
@@ -135,7 +139,7 @@ function resize(){
 new ResizeObserver(resize).observe(canvas);
 
 function load(n){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>{art[n]=i;resolve()};i.onerror=()=>reject(Error(n));i.src=`assets/${n}.webp`;});}
-Promise.all(names.map(load)).then(()=>{ready=true;resize();$('start').disabled=false;$('start').textContent='CANDY PUNCH開始！';loop(now());}).catch(e=>{$('error').textContent='素材の読み込みに失敗しました: '+e.message;$('start').textContent='再読み込みしてください';});
+Promise.all(names.map(load)).then(()=>{ready=true;resize();$('start').disabled=false;$('start').textContent='CHAIN OVERDRIVE開始！';loop(now());}).catch(e=>{$('error').textContent='素材の読み込みに失敗しました: '+e.message;$('start').textContent='再読み込みしてください';});
 
 function image(n,x,y,ww,hh){ctx.drawImage(art[n],x,y,ww,hh)}
 
@@ -173,10 +177,11 @@ function entityPose(e,p){
 function drawCell(p,e){
   const x=p.x,y=p.y,ww=p.width,hh=p.height;
   image('hole',x-ww/2,y-hh/2,ww,hh);
-  if(e&&game){
+  if(e&&game&&!(e.hitAt!==null&&ghosts.some(g=>g.id===e.id))){
     const pose=entityPose(e,p), mw=ww*.80,mh=mw*.95, base=y+hh*.12, visible=pose.pop;
     const drawY=base-mh*visible+pose.lift;
     ctx.save(); ctx.beginPath(); ctx.rect(x-ww*.58,base-mh*1.35-10,ww*1.16,mh*1.35+10); ctx.clip();
+    if(gesture?.refs.has(e.id)){const bounce=1+.075*Math.sin(game.now*.026+e.id);pose.sx*=bounce;pose.sy/=bounce;}
     ctx.translate(x+pose.wob*.2, drawY+mh*.54); ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.translate(-x, -(drawY+mh*.54));
     if(pose.phase==='hit'){ctx.globalAlpha=.92; ctx.shadowColor='#fff7bf'; ctx.shadowBlur=18;}
     image('mouse',x-mw/2,drawY,mw,mh);
@@ -253,7 +258,10 @@ function render(t){
   ctx.clearRect(0,0,w,h);
   ctx.save(); background();
   for(const p of cells) drawCell(p,game?.holes[p.id]?.entity);
+  drawGhosts(t);
   player(t);
+  light.draw(ctx,t,gesture?.refs,cells,art);
+  if(light.active&&gesture?.refs.size){const n=gesture.refs.size,im=candy.sprite(n+' CHAIN',2).c,ww=Math.min(w*.48,120+n*8),hh=ww*im.height/im.width,p=light.active.last;ctx.save();ctx.globalAlpha=.94;ctx.drawImage(im,clamp(p.x-ww/2,0,w-ww),Math.max(70,p.y-hh-40),ww,hh);ctx.restore();}
   applyCamera(t);
   state.hammers=state.hammers.filter(h=>drawHammer(h,t));
   drawBursts(t);
@@ -285,16 +293,19 @@ function syncEvents(events){
 function tick(t){
   if(game&&!game.finished){
     game.advance(t-start);
+    gesture?.prune(game);if(light.active)light.active.count=gesture?.refs.size??0;
     syncEvents(game.drain());
     const sec=Math.ceil(game.remaining/1000);
     if(lastHud!==sec){$('time').textContent=sec; $('time').parentElement.classList.toggle('urgent',sec<=10); lastHud=sec; timeScale=Math.min(1.18,timeScale+.08);}
     if(game.finished){
+      cancelGesture();
       $('confirm').hidden=true; $('hud').hidden=true; $('hint').hidden=true;
       $('finalScore').textContent=game.score.toLocaleString();
       $('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！`;
       $('results').hidden=false;
     }
   }
+  playScheduled(t);
   if(game) state.scoreShown += (game.score-state.scoreShown)*.24;
   scoreScale=lerp(scoreScale,1,.18); timeScale=lerp(timeScale,1,.2); state.cameraKick*=.88; state.heroBounce*=.88; state.heroJoy*=.95;
   refreshHud();
@@ -305,6 +316,7 @@ function loop(t){ tick(t); render(t); frame=requestAnimationFrame(loop); }
 function begin(){
   if(!ready) return;
   sfx.ensure();
+  cancelGesture();light.reset();scheduled=[];ghosts=[];
   candy.reset();
   game=new Game(level);
   start=now();
@@ -313,10 +325,11 @@ function begin(){
   cells=project(game.cfg.n,w,h);
   Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
   $('menu').hidden=true; $('results').hidden=true; $('confirm').hidden=true; $('hud').hidden=false; $('hint').hidden=false;
-  $('score').textContent='0'; $('time').textContent=game.cfg.duration; $('hud').dataset.phase='juicy';
+  $('score').textContent='0'; $('time').textContent=game.cfg.duration; $('hud').dataset.phase='chain';
 }
 
 function back(){
+  cancelGesture();light.reset();scheduled=[];ghosts=[];
   candy.reset();
   game=null; menu=true;
   Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
@@ -329,21 +342,27 @@ function punchAt(x,y,target){
   if(target&&game.hit(target.hole,target.id)){syncEvents(game.drain());$('score').textContent=game.score.toLocaleString();}
 }
 
-function onPointerDown(e){
-  if(!game||game.finished||menu||!$('confirm').hidden) return;
-  if(e.pointerType==='mouse'&&e.button!==0) return;
-  e.preventDefault();
-  const t=now(); tick(t); if(game.finished) return;
-  const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*w/r.width,y=(e.clientY-r.top)*h/r.height;
-  const target=pick(cells,x,y,game);
-  punchAt(x,y,target);
-}
-canvas.addEventListener('pointerdown',onPointerDown,{passive:false});
+// Logical hits are committed once at release; queued visuals never mutate the game.
+function cancelGesture(){const g=gesture;gesture=null;light.cancel();if(g&&canvas.hasPointerCapture?.(g.pointer))canvas.releasePointerCapture(g.pointer);}
+function point(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*w/r.width,y:(e.clientY-r.top)*h/r.height};}
+function enabled(){return game&&!game.finished&&!menu&&$('confirm').hidden;}
+function onPointerDown(e){if(!enabled()||gesture||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();tick(now());if(!enabled())return;const p=point(e);gesture=new Selection(e.pointerId,p,pick(cells,p.x,p.y,game));canvas.setPointerCapture?.(e.pointerId);}
+function lockEffect(ref,count){const p=cells[ref.hole];light.mark(p,now(),count,ref.id);sfx.tone({type:'sine',freq:460*Math.pow(2,Math.min(count-1,14)/12),dur:.085,gain:.042,slide:680*Math.pow(2,Math.min(count-1,14)/12)});}
+function moveGesture(p,t){if(!gesture)return;const was=gesture.drag;if(gesture.move(p,cells,game,lockEffect)){if(!was)light.start(gesture.origin,t);light.move(p,t,gesture.refs.size);}}
+function onPointerMove(e){if(!enabled()||gesture?.pointer!==e.pointerId)return;e.preventDefault();const t=now();tick(t);if(!gesture||!enabled())return;const samples=e.getCoalescedEvents?.()||[];for(const sample of samples)moveGesture(point(sample),t);moveGesture(point(e),t);}
+function drawGhosts(t){ghosts=ghosts.filter(g=>t<g.at+210);for(const g of ghosts){const p=cells[g.hole],e=game?.holes[g.hole]?.entity;if(!p||(e&&e.id!==g.id))continue;const q=clamp((t-g.at)/210,0,1),mw=p.width*.78,mh=mw*.95;ctx.save();ctx.globalAlpha=1-q;ctx.translate(p.x,p.y-p.width*.33);ctx.rotate(Math.sin(q*11)*.15);ctx.scale(1+.25*Math.sin(q*Math.PI),1-.42*Math.sin(q*Math.PI));image('mouse',-mw/2,-mh/2,mw,mh);ctx.restore();}}
+function playScheduled(t){while(scheduled.length&&scheduled[0].at<=t){const f=scheduled.shift(),p=cells[f.hole];if(!p||!game)continue;director.emitHammer(p.x,p.y-p.width*.25,p.depth);director.emitHit({x:p.x,y:p.y-p.width*.2,depth:p.depth},f.points,f.total,f.chain);}}
+function releaseChain(g,t){const hits=commitChain(game,g.finish(game),RULES.points),count=hits.length,step=Math.min(55,Math.max(24,Math.floor(420/Math.max(1,count-1))));
+ for(const [i,r] of hits.entries()){const at=t+i*step;scheduled.push({...r,at});ghosts.push({at,hole:r.hole,id:r.id});}
+ game.drain();scheduled.sort((a,b)=>a.at-b.at);light.release(t,count,w,h,count>1?candy.sprite(count+' CHAIN!!',1):null);$('score').textContent=game.score.toLocaleString();playScheduled(t);}
+function onPointerUp(e){if(gesture?.pointer!==e.pointerId)return;e.preventDefault();const t=now();tick(t);if(!gesture||!enabled()){cancelGesture();return;}const p=point(e);moveGesture(p,t);const g=gesture;gesture=null;if(g.drag)releaseChain(g,t);else{light.cancel();punchAt(p.x,p.y,g.target&&valid(game,g.target)?g.target:null);}if(canvas.hasPointerCapture?.(e.pointerId))canvas.releasePointerCapture(e.pointerId);}
+function onCancel(e){if(gesture?.pointer===e.pointerId)cancelGesture();}
+canvas.addEventListener('pointerdown',onPointerDown,{passive:false});canvas.addEventListener('pointermove',onPointerMove,{passive:false});canvas.addEventListener('pointerup',onPointerUp,{passive:false});canvas.addEventListener('pointercancel',onCancel);canvas.addEventListener('lostpointercapture',onCancel);window.addEventListener('blur',cancelGesture);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelGesture();});
 
 $('start').onclick=begin;
 $('retry').onclick=begin;
 $('back').onclick=back;
-$('quit').onclick=()=>{$('confirm').hidden=false;};
+$('quit').onclick=()=>{cancelGesture();$('confirm').hidden=false;};
 $('continue').onclick=()=>{$('confirm').hidden=true;};
 $('leave').onclick=back;
 // No Firebase reads or writes in Phase 1.1. The portal adapter is reserved for Phase 5.
