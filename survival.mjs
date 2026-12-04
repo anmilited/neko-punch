@@ -8,7 +8,7 @@ export const BALANCE=Object.freeze({
  hard:{trap:.15,heal:.18,gold:.04,ramp:.32,delay:[3500,5000],damage:10,recovery:30,healGap:7000,invuln:500,fireGap:450},
  demon:{trap:.19,heal:.16,gold:.035,ramp:.38,delay:[2500,4000],damage:15,recovery:25,healGap:6000,invuln:400,fireGap:350}
 });
-export const FEVER=Object.freeze({duration:8000,multiplier:3,refill:180,goldGap:1500});
+export const FEVER=Object.freeze({duration:6800,multiplier:3,refill:180,goldGap:1500});
 export const FEVER_MILESTONES=Object.freeze([10,20,30,50,100,150,200,300,500]);
 export const feverCharge=n=>n>=10?50:n>=6?35:n>=4?20:n===3?12:n===2?8:0;
 export class SurvivalGame extends Game{

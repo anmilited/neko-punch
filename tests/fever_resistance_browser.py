@@ -19,7 +19,7 @@ with sync_playwright() as p:
    else:page.mouse.click(pt['x'],pt['y'])
   def start(level,mode):
    page.locator('[data-mode='+mode+']').click();page.locator('[data-level='+level+']').click();page.click('#start');page.wait_for_timeout(50)
-  for mode,level,duration,mul in [('boss','beginner',6000,.7),('boss','normal',5000,.6),('boss','hard',4000,.5),('boss','demon',3000,.4),('normal','demon',8000,1)]:
+  for mode,level,duration,mul in [('boss','beginner',5100,.7),('boss','normal',4250,.6),('boss','hard',3400,.5),('boss','demon',2550,.4),('normal','demon',6800,1)]:
    start(level,mode);page.evaluate('cancelAnimationFrame(frame)');assert page.evaluate('T.game.cfg.duration')==(180 if mode=='boss' else 60)
    page.evaluate('T.game.charge(2);refreshHud()');assert abs(page.evaluate('T.game.feverGauge')-8*mul)<1e-8
    page.evaluate('T.game.startFever();T.tick(performance.now())');assert page.evaluate('T.game.feverUntil-T.game.feverStarted')==duration

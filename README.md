@@ -74,3 +74,6 @@
 
 ## Phase 3.4.4 DEMON REBALANCE
 魔王ボス戦限定でドングリ15→7.5HP、被弾無敵400→500ms。投擲・衝突演出は維持。回復特化Xの20匹は陣形終了まで残り、一度取得すると再出現しない。通常陣形は2〜3匹のまま。詳細は `PHASE344_IMPLEMENTATION_REPORT.md`。
+
+## Phase 3.4.5 FEVER DURATION TUNING
+全難易度・通常/ボス戦のフィーバー時間を15%短縮。通常6.8秒、ボス5.1/4.25/3.4/2.55秒。既存戦闘パラメーターと終了処理を維持。検証は `PHASE345_IMPLEMENTATION_REPORT.md`。
