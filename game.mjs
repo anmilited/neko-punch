@@ -1,7 +1,7 @@
 import {Game,LEVELS,project,pick,RULES} from './engine.mjs';
 import {CandyScore} from './candy-score.mjs';
 import {Selection,LightTrail,commitChain,valid} from './chain.mjs';
-import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL} from './survival.mjs';
+import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from './survival.mjs';
 import {FeverFX} from './fever-fx.mjs';
 import {SurvivalFX} from './survival-fx.mjs';
 const survivalFX=new SurvivalFX();
@@ -71,7 +71,7 @@ class JuiceDirector{
   emitSpeech(text,type='hit'){
     state.speeches.push({text,type,at:now(),wiggle:rand(Math.PI*2),x:0,y:0});
   }
-  emitHit(pos,points,total=game.score,chain=1,intensity=1){
+  emitHit(pos,points,total=game.score,chain=1,intensity=1,fever=false){
     const t=now();
     const depth=pos.depth??.5;
     const base=lerp(60,150,depth)*intensity;
@@ -87,7 +87,7 @@ class JuiceDirector{
     // Rings
     for(let i=0;i<Math.ceil(4*intensity);i++) state.rings.push({fever:intensity>1,at:t+18*i,x:pos.x,y:pos.y,size:base*(.35+i*.22),w:6+i*1.5,color:i%2?PALETTE.yellow:PALETTE.white,duration:380+80*i});
     // Independent score effect tracks; HUD remains authoritative.
-    candy.emit({at:t,x:pos.x,y:pos.y,depth,points,total,chain,streak:state.hitStreak,w,h,intensity});
+    candy.emit({at:t,x:pos.x,y:pos.y,depth,points,total,chain,streak:state.hitStreak,w,h,intensity,fever});
     // particles
     for(let i=0;i<Math.round((26+depth*18+Math.random()*12)*(1+(intensity-1)*2.5))&&state.particles.length<2600;i++){
       const a=rand(Math.PI*2), sp=rand(9,2.5)*(1+depth*.6);
@@ -284,7 +284,7 @@ function render(t){
 }
 
 function refreshHud(){
-  const active=!!game?.feverActive,fg=active?Math.max(0,(game.feverUntil-game.now)/8000*100):(game?.feverGauge??0);$('feverFill').style.width=fg+'%';$('feverValue').textContent=active?((game.feverUntil-game.now)/1000).toFixed(1)+'s / ×3':Math.floor(fg)+'%';$('feverTrack').classList.toggle('active',active);$('feverFill').style.filter=now()-feverFX.chargeAt<330?'brightness(1.8)':'';
+  const active=!!game?.feverActive,fg=active?Math.max(0,(game.feverUntil-game.now)/8000*100):(game?.feverGauge??0);$('feverFill').style.width=fg+'%';$('feverValue').textContent=active?((game.feverUntil-game.now)/1000).toFixed(1)+'s / ×3':Math.floor(fg)+'%';$('feverTrack').classList.toggle('active',active);$('feverFill').style.filter=now()-feverFX.chargeAt<330?'brightness(1.8)':'';$('feverChain').hidden=!active;$('feverChain').textContent=(game?.feverHitTotal??0)+' CHAIN!!';$('hint').textContent=active?'FEVER!! なぞって即パンチ！':'タップ／なぞって離す！';
   const hp=game?.hp??100;const bar=$('hpFill');bar.style.width=hp+'%';$('hpValue').textContent=hp+' / 100';$('hpTrack').classList.toggle('low',hp<=30);const fx=survivalFX.hpPulse;bar.style.filter=fx&&now()-fx.at<500?`brightness(${1+1.5*(1-(now()-fx.at)/500)}) drop-shadow(0 0 7px ${fx.type==='heal'?'#93ff85':'#ff4e74'})`:'';
   const scoreText=(game?.score??0).toLocaleString();
   $('score').textContent=scoreText;
@@ -300,14 +300,15 @@ function syncEvents(events){
     else if(ev.type==='trap'&&p){survivalFX.trap(p,t,w,h);state.cameraKick=1.45;state.heroBounce=1;state.hitStreak=0;light.scatter(p.x,p.y,t,42,2.5);sfx.tone({type:'sawtooth',freq:510,dur:.25,gain:.055,slide:125,filterFreq:3000});director.emitSpeech('シャーッ！！');}
     else if(ev.type==='feverCharge')feverFX.charge(t);
     else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];feverFX.start(t,sfx.ensure());state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}
-    else if(ev.type==='feverEnd'){feverIntensity=1;light.intensity=1;feverFX.end(t);}
+    else if(ev.type==='feverMilestone'){feverFX.milestone(t,ev.count);state.heroBounce=1;state.heroJoy=1;sfx.tone({type:'triangle',freq:880,dur:.16,gain:.045,slide:1320});}
+    else if(ev.type==='feverEnd'){feverIntensity=1;light.intensity=1;feverFX.end(t,ev.count);}
     else if(ev.type==='finish'){feverFX.end(t);director.emitFinish();}
   }
 }
 function tick(t){
-  if(game){if(!game.finished)game.advance(t-start);gesture?.prune(game);if(light.active)light.active.count=gesture?.refs.size??0;syncEvents(game.drain());
+  if(game){if(!game.finished)game.advance(t-start);gesture?.prune(game);syncEvents(game.drain());syncGestureMode(t);if(light.active)light.active.count=gesture?.fever?Math.min(30,game.feverHitTotal):(gesture?.refs.size??0);
     const sec=Math.ceil(game.remaining/1000);if(lastHud!==sec){$('time').textContent=sec;$('time').parentElement.classList.toggle('urgent',sec<=10);lastHud=sec;timeScale=Math.min(1.18,timeScale+.08);}
-    if(game.finished&&$('results').hidden){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}`;$('results').hidden=false;}
+    if(game.finished&&$('results').hidden){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}${game.feverCount?` / LAST FEVER ${game.lastFeverTotal} CHAIN!!`:""}`;$('results').hidden=false;}
   }
   feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
   playScheduled(t);if(game)state.scoreShown+=(game.score-state.scoreShown)*.24;scoreScale=lerp(scoreScale,1,.18);timeScale=lerp(timeScale,1,.2);state.cameraKick*=.88;state.heroBounce*=.88;state.heroJoy*=.95;refreshHud();
@@ -344,23 +345,32 @@ function punchAt(x,y,target){
  queueHits(commitSurvival(game,[target]),now());$('score').textContent=game.score.toLocaleString();
 }
 
-// Logical hits are committed once at release; queued visuals never mutate the game.
+// Normal hits commit on release; fever hits commit on contact. Visuals never mutate the game.
 function cancelGesture(){const g=gesture;gesture=null;light.cancel();if(g&&canvas.hasPointerCapture?.(g.pointer))canvas.releasePointerCapture(g.pointer);}
 function point(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*w/r.width,y:(e.clientY-r.top)*h/r.height};}
 function enabled(){return game&&!game.finished&&!menu&&$('confirm').hidden;}
-function onPointerDown(e){if(!enabled()||gesture||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();tick(now());if(!enabled())return;const p=point(e);gesture=new SurvivalSelection(e.pointerId,p,pick(cells,p.x,p.y,game),game);syncEvents(game.drain());if(game.finished){cancelGesture();tick(now());return;}canvas.setPointerCapture?.(e.pointerId);}
+function syncGestureMode(t){if(!gesture||!game||game.finished||!!gesture.fever===game.feverActive)return;
+ const old=gesture,p=old.last;light.release(t,0,w,h,null);
+ if(game.feverActive){gesture=new FeverStroke(old.pointer,p);light.start(p,t);}
+ else{gesture=new SurvivalSelection(old.pointer,p,null,game);gesture.drag=true;gesture.awaitMove=true;light.start(p,t);}
+}
+function feverHits(hits,t){if(!hits.length)return;queueHits(hits,t,true);syncEvents(game.drain());refreshHud();}
+function onPointerDown(e){if(!enabled()||gesture||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();const t=now();tick(t);if(!enabled())return;const p=point(e),target=pick(cells,p.x,p.y,game);
+ if(game.feverActive){gesture=new FeverStroke(e.pointerId,p);light.start(p,t);feverHits(gesture.contact(game,target),t);}
+ else{gesture=new SurvivalSelection(e.pointerId,p,target,game);syncEvents(game.drain());}
+ if(game.finished){cancelGesture();tick(now());return;}canvas.setPointerCapture?.(e.pointerId);}
 function lockEffect(ref,count){const p=cells[ref.hole];light.mark(p,now(),count,ref.id);sfx.tone({type:'sine',freq:460*Math.pow(2,Math.min(count-1,14)/12),dur:.085,gain:.042,slide:680*Math.pow(2,Math.min(count-1,14)/12)});}
-function moveGesture(p,t){if(!gesture||game.finished)return;const was=gesture.drag;if(gesture.move(p,cells,game,lockEffect,()=>{light.locks.length=0;})){if(!was)light.start(gesture.origin,t);light.move(p,t,gesture.refs.size);}syncEvents(game.drain());if(game.finished){cancelGesture();tick(t);}}
+function moveGesture(p,t){if(!gesture||game.finished)return;if(gesture.fever){const hits=gesture.move(game,cells,p);light.move(p,t,Math.min(30,game.feverHitTotal));feverHits(hits,t);return;}if(gesture.awaitMove){if(Math.hypot(p.x-gesture.last.x,p.y-gesture.last.y)<.5)return;gesture.awaitMove=false;}const was=gesture.drag;if(gesture.move(p,cells,game,lockEffect,()=>{light.locks.length=0;})){if(!was)light.start(gesture.origin,t);light.move(p,t,gesture.refs.size);}syncEvents(game.drain());if(game.finished){cancelGesture();tick(t);}}
 function onPointerMove(e){if(!enabled()||gesture?.pointer!==e.pointerId)return;e.preventDefault();const t=now();tick(t);if(!gesture||!enabled())return;const samples=e.getCoalescedEvents?.()||[];for(const sample of samples)moveGesture(point(sample),t);moveGesture(point(e),t);}
 function drawGhosts(t){ghosts=ghosts.filter(g=>t<g.at+210);for(const g of ghosts){const p=cells[g.hole],e=game?.holes[g.hole]?.entity;if(!p||(e&&e.id!==g.id))continue;const q=clamp((t-g.at)/210,0,1),mw=p.width*.78,mh=mw*.95;ctx.save();ctx.globalAlpha=1-q;ctx.translate(p.x,p.y-p.width*.33);ctx.rotate(Math.sin(q*11)*.15);ctx.scale(1+.25*Math.sin(q*Math.PI),1-.42*Math.sin(q*Math.PI));image(g.kind==='gold'?'gold_mouse':'mouse',-mw/2,-mh/2,mw,mh);ctx.restore();}}
 function playScheduled(t){while(scheduled.length&&scheduled[0].at<=t){const f=scheduled.shift(),p=cells[f.hole];if(!p||!game)continue;
  if(f.kind==='heal'){survivalFX.heal(p,t,w,h,f.healed);state.heroJoy=1;state.heroBounce=.7;director.emitSpeech('回復にゃー！');continue;}
- const intensity=f.fever?(feverFX.reduced?1.25:1.75):1;director.emitHammer(p.x,p.y-p.width*.25,p.depth,f.kind==='gold'||f.golden||f.fever,intensity);director.emitHit({x:p.x,y:p.y-p.width*.2,depth:p.depth},f.points,f.total,f.chain,intensity);
+ const intensity=f.fever?(feverFX.reduced?1.25:1.75):1;director.emitHammer(p.x,p.y-p.width*.25,p.depth,f.kind==='gold'||f.golden||f.fever,intensity);director.emitHit({x:p.x,y:p.y-p.width*.2,depth:p.depth},f.points,f.total,f.chain,intensity,f.fever);
  if(f.kind==='gold'){survivalFX.gold(p,t,w,h);sfx.tone({type:'triangle',freq:660,dur:.3,gain:.07,slide:1350});director.emitSpeech('お宝にゃー！！');}
  }}
-function queueHits(hits,t){const count=hits.length,step=hits.some(r=>r.fever)?Math.min(35,Math.max(5,Math.floor(420/Math.max(1,count-1)))):Math.min(55,Math.max(24,Math.floor(420/Math.max(1,count-1))));let golden=false;for(const [i,r] of hits.entries()){if(r.kind==='gold')golden=true;const at=t+i*step;scheduled.push({...r,at,golden});if(r.kind!=='heal')ghosts.push({at,hole:r.hole,id:r.id,kind:r.kind});}scheduled.sort((a,b)=>a.at-b.at);playScheduled(t);}
+function queueHits(hits,t,immediate=false){const count=hits.length,step=immediate?0:hits.some(r=>r.fever)?Math.min(35,Math.max(5,Math.floor(420/Math.max(1,count-1)))):Math.min(55,Math.max(24,Math.floor(420/Math.max(1,count-1))));let golden=false;for(const [i,r] of hits.entries()){if(r.kind==='gold')golden=true;const at=t+i*step;scheduled.push({...r,at,golden});if(r.kind!=='heal')ghosts.push({at,hole:r.hole,id:r.id,kind:r.kind});}scheduled.sort((a,b)=>a.at-b.at);playScheduled(t);}
 function releaseChain(g,t){const refs=g.finish(game),hits=commitSurvival(game,refs,{chainRelease:true}),count=hits.length;queueHits(hits,t);light.release(t,count,w,h,count>1?candy.sprite(count+' CHAIN!!',1):null);syncEvents(game.drain());$('score').textContent=game.score.toLocaleString();}
-function onPointerUp(e){if(gesture?.pointer!==e.pointerId)return;e.preventDefault();const t=now();tick(t);if(!gesture||!enabled()){cancelGesture();return;}const p=point(e);moveGesture(p,t);const g=gesture;if(!g||!enabled()){cancelGesture();return;}gesture=null;if(g.drag)releaseChain(g,t);else{light.cancel();if(!g.trapped)punchAt(p.x,p.y,g.target&&valid(game,g.target)?g.target:null);}if(canvas.hasPointerCapture?.(e.pointerId))canvas.releasePointerCapture(e.pointerId);}
+function onPointerUp(e){if(gesture?.pointer!==e.pointerId)return;e.preventDefault();const t=now();tick(t);if(!gesture||!enabled()){cancelGesture();return;}if(gesture.fever||gesture.awaitMove){const g=gesture;gesture=null;light.release(t,0,w,h,null);if(canvas.hasPointerCapture?.(g.pointer))canvas.releasePointerCapture(g.pointer);return;}const p=point(e);moveGesture(p,t);const g=gesture;if(!g||!enabled()){cancelGesture();return;}gesture=null;if(g.drag)releaseChain(g,t);else{light.cancel();if(!g.trapped)punchAt(p.x,p.y,g.target&&valid(game,g.target)?g.target:null);}if(canvas.hasPointerCapture?.(e.pointerId))canvas.releasePointerCapture(e.pointerId);}
 function onCancel(e){if(gesture?.pointer===e.pointerId)cancelGesture();}
 canvas.addEventListener('pointerdown',onPointerDown,{passive:false});canvas.addEventListener('pointermove',onPointerMove,{passive:false});canvas.addEventListener('pointerup',onPointerUp,{passive:false});canvas.addEventListener('pointercancel',onCancel);canvas.addEventListener('lostpointercapture',onCancel);window.addEventListener('blur',cancelGesture);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelGesture();});
 

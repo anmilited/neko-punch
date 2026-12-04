@@ -23,7 +23,7 @@ export class CandyScore {
   const mask=document.createElement('canvas');mask.width=width;mask.height=205;const m=mask.getContext('2d');m.font=font;m.textAlign='center';m.textBaseline='middle';m.lineJoin='round';m.strokeStyle=p[0];m.lineWidth=21;m.strokeText(text,x,y);m.fillStyle='#fff8df';m.fillText(text,x,y);
   const v={c,mask,ratio:width/108};this.cache.set(key,v);if(this.cache.size>48)this.cache.delete(this.cache.keys().next().value);return v;
  }
- emit({at,x,y,depth=.5,points,total,streak=1,chain=1,w,h,intensity=1}){
+ emit({at,x,y,depth=.5,points,total,streak=1,chain=1,w,h,intensity=1,fever=false}){
   const r=this.random,previous=this.last,near=previous&&at-previous.at<240&&Math.hypot(x-previous.x,y-previous.y)<w*.22;
   const strength=clamp(Math.log2(Math.max(1,points/100))*.24+Math.max(0,chain-1)*.09+Math.max(0,streak-1)*.025,0,1.3);
   const side=near?-previous.side:(x<w*.5?1:-1),angle=side*(.10+r()*.12),palette=(Math.floor(this.seq++/2)+Math.floor(depth*3)+Math.floor(strength*2))%palettes.length;
@@ -34,7 +34,7 @@ export class CandyScore {
    const xx=big?w*.5+side*w*(.035+r()*.035):clamp(x+side*size*.14,size*sprite.ratio*.30,w-size*sprite.ratio*.30),yy=big?h*.19:y-size*.18;
    const duration=360+r()*55,life=duration+230+r()*55,dx=side*size*(.5+r()*.38),dy=-size*(.85+r()*.5),elastic=.8+r()*.5;
    const sparks=Array.from({length:Math.round((big?13:9)+strength*14)},(_,i)=>({a:i*2.39996+r()*.48,reach:.9+r()*.95,s:.035+r()*.06,phase:r()*.22}));
-   this.tracks.push({at:at+(big?26:0),x:xx,y:yy,size,angle:big?-angle*.72:angle,duration,life,dx,dy,elastic,palette:p,sprite,sparks,strength});
+   this.tracks.push({at:at+(big?26:0),x:xx,y:yy,size,angle:big?-angle*.72:angle,duration,life,dx,dy,elastic,palette:p,sprite,sparks,strength,opacity:fever?.5:1});
   }
  }
  draw(ctx,t){
@@ -48,7 +48,7 @@ export class CandyScore {
    const q=clamp((age-155)/(f.life-155));if(age>155){for(let j=0;j<3;j++){ctx.globalAlpha=(1-smooth(q))*(.55-j*.12)*smooth(q/.15);ctx.strokeStyle=j===1?p[1]:p[0];ctx.lineWidth=Math.max(1,s*.055*(1-q));ctx.beginPath();ctx.ellipse(0,0,s*(.35+q*(1.3+j*.25)),s*(.23+q*(.85+j*.16)),0,0,Math.PI*2);ctx.stroke();}}
    for(const z of f.sparks){const v=clamp((age-35-z.phase*100)/(f.life-35-z.phase*100));if(v<=0||v>=1)continue;const rad=s*(.28+z.reach*v*1.6),px=Math.cos(z.a)*rad,py=Math.sin(z.a)*rad,rr=s*z.s*(1+.7*Math.sin(v*Math.PI));ctx.globalAlpha=smooth(v/.1)*(1-smooth(v))*.95;ctx.fillStyle=p[0];ctx.beginPath();ctx.moveTo(px,py-rr*1.7);ctx.quadraticCurveTo(px+rr*.18,py-rr*.18,px+rr,py);ctx.quadraticCurveTo(px+rr*.18,py+rr*.18,px,py+rr*1.7);ctx.quadraticCurveTo(px-rr*.18,py+rr*.18,px-rr,py);ctx.quadraticCurveTo(px-rr*.18,py-rr*.18,px,py-rr*1.7);ctx.fill();}
    ctx.restore();
-   if(pose.alpha>0){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(pose.scale*pose.stretch,pose.scale/pose.stretch);ctx.globalAlpha=pose.alpha*.52;ctx.globalCompositeOperation='screen';ctx.drawImage(f.sprite.mask,-sw*.58,-sh*.58,sw*1.16,sh*1.16);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=pose.alpha;ctx.drawImage(f.sprite.c,-sw/2,-sh/2,sw,sh);ctx.restore();}
+   if(pose.alpha>0){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(pose.scale*pose.stretch,pose.scale/pose.stretch);ctx.globalAlpha=pose.alpha*.52;ctx.globalCompositeOperation='screen';ctx.drawImage(f.sprite.mask,-sw*.58,-sh*.58,sw*1.16,sh*1.16);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=pose.alpha*(f.opacity??1);ctx.drawImage(f.sprite.c,-sw/2,-sh/2,sw,sh);ctx.restore();}
   }this.tracks.length=n;
  }
 }
