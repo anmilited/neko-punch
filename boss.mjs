@@ -3,12 +3,23 @@ import {RULES,project} from './engine.mjs';
 // Boss-only tuning; never mutate LEVELS or BALANCE. HP calibrated with tests/boss-sim.mjs.
 export const BOSS=Object.freeze({
  beginner:{name:'暴君デブにゃん王',art:0,hp:1400,feverDamage:.10,durationMs:6000,gaugeGainMultiplier:.70,warning:1000,obstacle:3000,chance:3500,step:230,refill:750,maxObstacles:1,first:'x',weights:{x:4,stripe:3,surround:2,wave:3,paw:4},density:.56,healFactor:1,berserkFactor:1},
- normal:{name:'ぐーたらデブ猫',art:1,hp:5500,feverDamage:.08,durationMs:5000,gaugeGainMultiplier:.60,warning:1000,obstacle:3500,chance:4000,step:230,refill:700,maxObstacles:1,first:'wave',weights:{wave:5,paw:5,rotate:3,x:2,stripe:2},density:.38,healFactor:1,berserkFactor:.92},
- hard:{name:'いじわるデブ猫',art:2,hp:12500,feverDamage:.05,durationMs:4000,gaugeGainMultiplier:.50,warning:1000,obstacle:4000,chance:4000,step:230,refill:650,maxObstacles:1,first:'checker',weights:{checker:4,rotate:4,stripe:4,surround:2,spiral:3,paw:3},density:.45,healFactor:1,berserkFactor:.9},
- demon:{name:'魔王デブ猫',art:3,hp:30000,feverDamage:.03,durationMs:3000,gaugeGainMultiplier:.40,warning:1000,obstacle:5000,chance:3500,step:230,refill:550,maxObstacles:2,first:'spiral',weights:{x:3,wave:2,checker:4,rotate:3,surround:4,paw:3,stripe:4,spiral:5},density:.49,healFactor:1,berserkFactor:.75}
+ normal:{name:'ぐーたらデブ猫',art:1,hp:5500,feverDamage:.08,durationMs:5000,gaugeGainMultiplier:.60,warning:1000,obstacle:3500,chance:4000,step:230,refill:700,maxObstacles:1,pressure:{defenseRatio:.40,berserkBonus:.10,berserkMaxObstacles:1},first:'wave',weights:{wave:5,paw:5,rotate:3,x:2,stripe:2},density:.38,healFactor:1,berserkFactor:.92},
+ hard:{name:'いじわるデブ猫',art:2,hp:12500,feverDamage:.05,durationMs:4000,gaugeGainMultiplier:.50,warning:1000,obstacle:4000,chance:4000,step:230,refill:650,maxObstacles:2,pressure:{defenseRatio:.60,berserkBonus:.10,berserkMaxObstacles:3},first:'checker',weights:{checker:4,rotate:4,stripe:4,surround:2,spiral:3,paw:3},density:.45,healFactor:1,berserkFactor:.9},
+ demon:{name:'魔王デブ猫',art:3,hp:30000,feverDamage:.03,durationMs:3000,gaugeGainMultiplier:.40,warning:1000,obstacle:5000,chance:3500,step:230,refill:550,maxObstacles:5,pressure:{defenseRatio:.80,berserkBonus:.10,berserkMaxObstacles:10},first:'spiral',weights:{x:3,wave:2,checker:4,rotate:3,surround:4,paw:3,stripe:4,spiral:5},density:.49,healFactor:1,berserkFactor:.75}
 });
 export const PATTERN_NAMES={x:'クロス陣形',wave:'ウェーブ陣形',checker:'市松陣形',rotate:'回転陣形',surround:'包囲陣形',paw:'肉球陣形',stripe:'ストライプ陣形',spiral:'スパイラル陣形'};
 export const isObstacle=pattern=>['x','checker','surround','stripe'].includes(pattern);
+// Category targets refer to long-run formation counts, not a raw roll that is
+// subsequently suppressed by the consecutive-defense guard. A run of defenses
+// followed by one chance has expected length sum(q^i)+1, i=1..cap.
+export function pressureSettings(boss,berserk=false){
+ const p=boss.pressure;if(!p)return null;const target=Math.max(0,Math.min(.99,p.defenseRatio+(berserk?p.berserkBonus:0)));
+ const cap=Math.max(berserk?p.berserkMaxObstacles:boss.maxObstacles,Math.ceil(target/(1-target)-1e-9));
+ let lo=0,hi=1;for(let i=0;i<40;i++){const q=(lo+hi)/2;let sum=0,power=1;for(let j=0;j<cap;j++){power*=q;sum+=power;}if(sum<target/(1-target))lo=q;else hi=q;}
+ return {target,cap,probability:target===0?0:target>=cap/(cap+1)?1:(lo+hi)/2};
+}
+function weightedPattern(choices,unit){let roll=unit*choices.reduce((sum,[,weight])=>sum+weight,0);return (choices.find(([,weight])=>(roll-=weight)<0)||choices.at(-1))[0];}
+
 export function bossProject(n,w,h){return project(n,w,h*.76).map(p=>({...p,y:h*.49+(p.y-h*.76*.285)*.86,height:p.height*.86}));}
 // Clockwise perimeter walk, reused for every inward layer of the spiral.
 function perimeter(n,k=0){const end=n-1-k,ids=[];if(k>end)return ids;if(k===end)return [k*n+k];for(let c=k;c<=end;c++)ids.push(k*n+c);for(let r=k+1;r<=end;r++)ids.push(r*n+end);for(let c=end-1;c>=k;c--)ids.push(end*n+c);for(let r=end-1;r>k;r--)ids.push(r*n+k);return ids;}
@@ -51,9 +62,18 @@ export class BossGame extends SurvivalGame{
  setPhase(name,delay){this.phaseTimes[this.phaseName]+=this.now-this.phaseSince;this.phaseName=name;this.phaseSince=this.now;this.phaseAt=this.now+delay;this.events.push({type:'bossPhase',phase:name,pattern:this.pattern,at:this.now});}
  retire(e){if(!e||e.hitAt!==null||e.retiring)return;e.retiring=true;e.attackAt=Infinity;e.leaveAt=this.now;e.endAt=this.now+RULES.fall;}
  clearFormation(){this.jobs=[];for(const h of this.holes)if(h.entity?.formation&&h.entity.kind==='trap')this.retire(h.entity);}
- beginWarning(){const b=this.boss,prev=this.pattern;let choices=Object.entries(b.weights).filter(([p])=>p!==prev&&(!isObstacle(p)||this.obstacleRun<b.maxObstacles));
-  if(!choices.length)choices=Object.entries(b.weights).filter(([p])=>!isObstacle(p));
-  let roll=this.rng()*choices.reduce((sum,[,weight])=>sum+weight,0);this.pattern=this.cycle===0?b.first:(choices.find(([,weight])=>(roll-=weight)<0)||choices.at(-1))[0];this.cycle++;
+ beginWarning(){const b=this.boss,prev=this.pattern,pressure=pressureSettings(b,this.berserk);
+  if(!pressure){ // Beginner already exceeds the requested ratio; preserve its exact legacy draw.
+   let choices=Object.entries(b.weights).filter(([p])=>p!==prev&&(!isObstacle(p)||this.obstacleRun<b.maxObstacles));
+   if(!choices.length)choices=Object.entries(b.weights).filter(([p])=>!isObstacle(p));
+   const unit=this.rng();this.pattern=this.cycle===0?b.first:weightedPattern(choices,unit);
+  }else{
+   const entries=Object.entries(b.weights),defense=entries.filter(([p])=>isObstacle(p)),chance=entries.filter(([p])=>!isObstacle(p));
+   const q=this.obstacleRun>=pressure.cap?0:pressure.probability,unit=this.rng(),defend=unit<q;
+   const category=defend?defense:chance,eligible=category.filter(([p])=>p!==prev);
+   // One RNG draw selects both category and its conditional weighted pattern.
+   this.pattern=weightedPattern(eligible.length?eligible:category,defend?unit/q:(unit-q)/(1-q));
+  }this.cycle++;
   this.setPhase('warning',b.warning);
  }
  plan(pattern,duration){const list=formation(this.cfg.n,pattern,this.boss.density),last=Math.max(1,...list.map(x=>x.step));this.jobs=list.map(j=>({...j,at:this.now+Math.round(j.step*Math.min(this.boss.step,(duration-650)/last)),until:this.now+duration-300}));}

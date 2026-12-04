@@ -1,5 +1,5 @@
 import {FeverMusic} from './fever-fx.mjs';
-import {formation,PATTERN_NAMES,bossGauge} from './boss.mjs?v=fever-resistance-33';
+import {formation,PATTERN_NAMES,bossGauge} from './boss.mjs?v=boss-pressure-331';
 const clamp=x=>Math.max(0,Math.min(1,x));
 class BossMusic extends FeverMusic{
  constructor(){super();this.beat=60/132;}

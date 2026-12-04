@@ -56,3 +56,6 @@
 
 ## Phase 3.3 FEVER RESISTANCE
 ボス戦専用のフィーバー持続時間とゲージ蓄積倍率を `boss.mjs` で調整（6/5/4/3秒、70/60/50/40%）。通常8秒・100%は維持。詳細は PHASE33_IMPLEMENTATION_REPORT.md。
+
+## Phase 3.3.1 BOSS PRESSURE
+ボスの防御陣形抽選のみ調整。ふつう40/50%、むずかしい60/70%、魔王80/90%（通常/バーサク）。びぎにゃーは現行割合が目標を上回るため変更保留。調整は `boss.mjs` の pressure 設定。連続上限を含む抽選実測と検証は `PHASE331_IMPLEMENTATION_REPORT.md`。
