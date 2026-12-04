@@ -4,10 +4,10 @@ import {CandyScore} from './candy-score.mjs';
 import {Selection,LightTrail,commitChain,valid} from './chain.mjs';
 import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from './survival.mjs?v=fever-resistance-33';
 import {LightBalance} from './light-balance.mjs';
-import {FeverFX} from './fever-fx.mjs';
+import {FeverFX} from './fever-fx.mjs?v=starlight-34';
 import {SurvivalFX} from './survival-fx.mjs';
 import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=boss-pressure-331';
-import {BossFX} from './boss-fx.mjs?v=boss-pressure-331';
+import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=starlight-34';
 const bossFX=new BossFX();
 let storage=null;try{storage=window.localStorage;}catch{}
 const bgm=new BGMController({storage});
@@ -35,7 +35,7 @@ let scoreScale=1,timeScale=1;
 
 const state={
   hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[],
-  cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0
+  cameraKick:0, heroBounce:0, heroJoy:0, heroSad:0, lastHitAt:0, scoreShown:0, hitStreak:0, result:null
 };
 
 const SPEECHES={
@@ -96,7 +96,7 @@ class JuiceDirector{
     // Flash sprites
     for(let i=0;i<Math.ceil(3*intensity);i++) state.flashes.push({fever:intensity>1,at:t+12*i,x:pos.x+rand(18,-18),y:pos.y+rand(18,-18),size:base*(1+i*.2),rot:rand(Math.PI),color:i%2?'warm':'pink'});
     // Rings
-    for(let i=0;i<Math.ceil(4*intensity);i++) state.rings.push({fever:intensity>1,at:t+18*i,x:pos.x,y:pos.y,size:base*(.35+i*.22),w:6+i*1.5,color:i%2?PALETTE.yellow:PALETTE.white,duration:380+80*i});
+    for(let i=0;i<(fever?2:Math.ceil(4*intensity));i++) state.rings.push({fever:intensity>1,at:t+18*i,x:pos.x,y:pos.y,size:base*(.35+i*.22),w:6+i*1.5,color:i%2?PALETTE.yellow:PALETTE.white,duration:380+80*i});
     // Independent score effect tracks; HUD remains authoritative.
     if(!fever) candy.emit({at:t,x:pos.x,y:pos.y,depth,points,total,chain,streak:state.hitStreak,w,h,intensity,fever});
     // particles
@@ -117,11 +117,30 @@ class JuiceDirector{
     for(let i=0;i<9;i++) state.particles.push({at:t,x:pos.x,y:pos.y-10,vx:rand(3,-3),vy:rand(-5,-1),g:.08,life:rand(500,260),size:rand(10,5),shape:'star',color:'pink'});
   }
   emitFinish(){
+    if(!game?.boss){
     const t=now();
     for(let i=0;i<80;i++) state.particles.push({at:t,x:w*(.15+.7*Math.random()),y:h*(.16+.48*Math.random()),vx:rand(6,-6),vy:rand(-7,1),g:.08,life:rand(1200,700),size:rand(18,8),shape:i%4===0?'coin':'star',color:i%2?'gold':'pink'});
     state.texts.push({at:t,text:game?.reason==='victory'?'BOSS CLEAR!!':game?.reason==='death'?'GAME OVER':'TIME UP!',x:w*.5,y:h*.32,size:Math.min(w*.11,120),fill:'#fff4be',stroke:'#ff4f96',duration:1000,kind:'banner'});
     this.emitSpeech(pickSpeech('finish'),'streak');
     sfx.finish();
+      return;
+    }
+    if(state.result)return;
+    const t=now(), victory=game.reason==='victory';
+    state.result={at:t,reason:game.reason,revealAt:t+RESULT_DURATION,shown:false};
+    cancelGesture();scheduled=[];ghosts=[];survivalFX.flights=[];feverFX.totalBurst=null;
+    if(victory){
+      for(let i=0;i<96;i++) state.particles.push({at:t,x:w*(.18+.64*Math.random()),y:h*(.12+.36*Math.random()),vx:rand(6,-6),vy:rand(-7,1),g:.08,life:rand(1280,760),size:rand(19,8),shape:i%5===0?'coin':'star',color:i%2?'gold':'pink'});
+      state.heroJoy=Math.max(state.heroJoy,1.6); state.heroSad=0; state.cameraKick=Math.max(state.cameraKick,.8);
+      this.emitSpeech('かったにゃー！！','streak');
+      sfx.finish();
+    }else{
+      for(let i=0;i<52;i++) state.particles.push({at:t,x:w*(.28+.44*Math.random()),y:h*(.18+.28*Math.random()),vx:rand(3.5,-3.5),vy:rand(-2.5,1.5),g:.09,life:rand(1050,620),size:rand(14,6),shape:i%3===0?'star':'dot',color:i%2?'white':'pink'});
+      state.heroSad=Math.max(state.heroSad,1.4); state.heroJoy=0; state.cameraKick=Math.max(state.cameraKick,.3);
+      this.emitSpeech('しょんぼりにゃ…','streak');
+      sfx.tone({type:'triangle',freq:440,dur:.16,gain:.045,slide:330});
+      sfx.tone({type:'sine',freq:349,dur:.22,gain:.04,when:.1,slide:220});
+    }
   }
 }
 const director=new JuiceDirector();
@@ -222,16 +241,30 @@ function heroOrigin(){
 
 function player(t){
   const {pw,ph,base}=heroOrigin();
-  const breathe=Math.sin(t*.0034)*.5+.5, joy=state.heroJoy, bounce=state.heroBounce;
-  const bodyY=-6*breathe-10*bounce-6*joy, bodySx=1+.02*Math.sin(t*.0042)+.04*joy, bodySy=1-.02*Math.sin(t*.0042)+.06*bounce;
-  const tilt=Math.sin(t*.0041)*.018 + joy*.04;
+  const breathe=Math.sin(t*.0034)*.5+.5, joy=state.heroJoy, bounce=state.heroBounce, sad=state.heroSad;
+  const bodyY=-6*breathe-10*bounce-6*joy+8*sad, bodySx=1+.02*Math.sin(t*.0042)+.04*joy-.04*sad, bodySy=1-.02*Math.sin(t*.0042)+.06*bounce-.03*sad;
+  const tilt=Math.sin(t*.0041)*.018 + joy*.04 - sad*.08;
   const aw=pw*.31,ah=aw*art.paw_left.height/art.paw_left.width;
-  const armLift=-4*breathe-8*joy;
-  const origin=(s)=>({x:w/2+(s?1:-1)*pw*.42,y:base-ph*.23+armLift+(s?1:-1)*Math.sin(t*.0036+(s?1:0))*2});
+  const armLift=-4*breathe-8*joy+12*sad;
+  const origin=(s)=>({x:w/2+(s?1:-1)*pw*(.42-.04*sad),y:base-ph*.23+armLift+(s?1:-1)*Math.sin(t*.0036+(s?1:0))*2+sad*8});
   for(let s=0;s<2;s++){
-    const a=origin(s); ctx.save(); ctx.translate(a.x,a.y); ctx.rotate((s?1:-1)*.03*Math.sin(t*.005+s)); image(s?'paw_right':'paw_left',-aw/2,-ah*.75,aw,ah); ctx.restore();
+    const a=origin(s); ctx.save(); ctx.translate(a.x,a.y); ctx.rotate((s?1:-1)*(.03*Math.sin(t*.005+s)-sad*.14)); image(s?'paw_right':'paw_left',-aw/2,-ah*.75,aw,ah); ctx.restore();
   }
   ctx.save(); ctx.translate(w/2,base-ph/2+bodyY); ctx.rotate(tilt); ctx.scale(bodySx,bodySy); image('player',-pw/2,-ph/2,pw,ph); ctx.restore();
+}
+
+function drawHeroMood(t){
+  const {pw,ph,base}=heroOrigin();
+  if(state.heroSad>.06){
+    const sx=w/2+pw*.09, sy=base-ph*.64; ctx.save(); ctx.globalAlpha=Math.min(.95,state.heroSad); ctx.fillStyle='#9cc5ff';
+    for(let i=0;i<3;i++){const dx=(i-1)*pw*.065,fall=(t*.0025+i*.17)%1;ctx.beginPath();ctx.ellipse(sx+dx,sy+fall*ph*.12,Math.max(4,pw*.02),Math.max(6,pw*.03),0,0,Math.PI*2);ctx.fill();}
+    ctx.restore();
+  }
+  if(state.heroJoy>.08){
+    const sx=w/2-pw*.06, sy=base-ph*.78; ctx.save(); ctx.globalAlpha=Math.min(.8,state.heroJoy*.7); ctx.fillStyle='#ffe46a';
+    for(let i=0;i<3;i++){const a=t*.003+i*2.1,x=sx+Math.cos(a)*pw*.08,y=sy+Math.sin(a)*ph*.04;ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+3,y-2);ctx.lineTo(x+8,y);ctx.lineTo(x+3,y+2);ctx.lineTo(x,y+7);ctx.lineTo(x-3,y+2);ctx.lineTo(x-8,y);ctx.lineTo(x-3,y-2);ctx.closePath();ctx.fill();}
+    ctx.restore();
+  }
 }
 
 function drawHammer(hm,t){
@@ -279,12 +312,15 @@ function render(t){
   if(!ready) return;
   exposure.update(t,w,h,state,feverFX,light);feverFX.lightGain=exposure.gain;feverFX.colorGain=exposure.color;light.lightGain=exposure.gain;
   ctx.clearRect(0,0,w,h);
-  ctx.save(); background();
+  ctx.save();
+  if(game?.boss&&!game.finished&&t-bossFX.alertAt<260)ctx.translate(Math.sin(t*.11)*4*(1-(t-bossFX.alertAt)/260),Math.cos(t*.14)*3*(1-(t-bossFX.alertAt)/260));
+  background();
   feverFX.background(ctx,t,w,h,cells,Math.max(0,(game?.feverUntil??0)-(game?.now??0)));
   bossFX.draw(ctx,t,w,h,game,cells,art,candy,exposure);
   for(const p of cells) drawCell(p,game?.holes[p.id]?.entity);
   drawGhosts(t);
   player(t);
+  if(state.result)drawHeroMood(t);
   light.draw(ctx,t,gesture?.refs,cells,art);
   if(light.active&&gesture?.refs.size){const n=gesture.refs.size,im=candy.sprite(n+' CHAIN',2).c,ww=Math.min(w*.48,120+n*8),hh=ww*im.height/im.width,p=light.active.last;ctx.save();ctx.globalAlpha=.94;ctx.drawImage(im,clamp(p.x-ww/2,0,w-ww),Math.max(70,p.y-hh-40),ww,hh);ctx.restore();}
   applyCamera(t);
@@ -294,6 +330,7 @@ function render(t){
   feverFX.draw(ctx,t,w,h,art,candy);
   candy.draw(ctx,t);
   ctx.restore();
+  if(game?.boss){if(game.finished)bossFX.drawResult(ctx,t,w,h,art);else bossFX.drawAlert(ctx,t,w,h);}
 }
 
 function refreshHud(){
@@ -323,10 +360,10 @@ function syncEvents(events){
 function tick(t){
   if(game){if(!game.finished)game.advance(t-start);gesture?.prune(game);syncEvents(game.drain());syncGestureMode(t);if(light.active)light.active.count=gesture?.fever?Math.min(30,game.feverHitTotal):(gesture?.refs.size??0);
     const sec=Math.ceil(game.remaining/1000);if(lastHud!==sec){$('time').textContent=sec;$('time').parentElement.classList.toggle('urgent',sec<=10);lastHud=sec;timeScale=Math.min(1.18,timeScale+.08);}
-    if(game.finished&&$('results').hidden){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='victory'?'BOSS CLEAR!!':game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}${game.feverCount?` / LAST FEVER +${game.lastFeverScore.toLocaleString()} / ${game.lastFeverTotal} CHAIN!!`:""}`;if(game.boss)$('summary').textContent+=` / ${game.boss.name} ${game.reason==='victory'?'討伐成功':'討伐失敗'} / ${(game.now/1000).toFixed(1)}秒 / MAX ${game.maxChain} CHAIN / FEVER ${game.feverCount}回 / 陣形 ${game.formationCount}回`;$('results').hidden=false;}
+    if(game.finished&&$('results').hidden){const revealAt=state.result?.revealAt??t;if(t>=revealAt){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='victory'?'BOSS CLEAR!!':game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}${game.feverCount?` / LAST FEVER +${game.lastFeverScore.toLocaleString()} / ${game.lastFeverTotal} CHAIN!!`:""}`;if(game.boss)$('summary').textContent+=` / ${game.boss.name} ${game.reason==='victory'?'討伐成功':'討伐失敗'} / ${(game.now/1000).toFixed(1)}秒 / MAX ${game.maxChain} CHAIN / FEVER ${game.feverCount}回 / 陣形 ${game.formationCount}回`;$('results').hidden=false;if(state.result)state.result.shown=true;}else{$('confirm').hidden=true;$('hint').hidden=true;}}
   }
   bgm.setMode(menu?'title':game?.finished?'result':'battle');bgm.update();feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
-  playScheduled(t);if(game)state.scoreShown+=(game.score-state.scoreShown)*.24;scoreScale=lerp(scoreScale,1,.18);timeScale=lerp(timeScale,1,.2);state.cameraKick*=.88;state.heroBounce*=.88;state.heroJoy*=.95;refreshHud();
+  playScheduled(t);if(game)state.scoreShown+=(game.score-state.scoreShown)*.24;scoreScale=lerp(scoreScale,1,.18);timeScale=lerp(timeScale,1,.2);state.cameraKick*=.88;state.heroBounce*=.88;state.heroJoy*=.95;state.heroSad*=.95;if(state.result&&!state.result.shown){if(state.result.reason==='victory')state.heroJoy=Math.max(.8,state.heroJoy);else state.heroSad=Math.max(.9,state.heroSad);}refreshHud();
 }
 
 function loop(t){ tick(t); render(t); frame=requestAnimationFrame(loop); }
@@ -342,7 +379,7 @@ function begin(){
   game.advance(0);
   lastHud=-1; menu=false;
   cells=layout(game.cfg.n);
-  Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
+  Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, heroSad:0, lastHitAt:0, scoreShown:0, hitStreak:0, result:null});
   $('menu').hidden=true; $('results').hidden=true; $('confirm').hidden=true; $('hud').hidden=false; $('hint').hidden=false;
   $('score').textContent='0'; $('time').textContent=game.cfg.duration; $('hud').dataset.phase=game.boss?'boss':'chain';refreshHud();
 }
@@ -351,7 +388,7 @@ function back(){
   cancelGesture();light.reset();survivalFX.reset();feverFX.reset();bossFX.reset();exposure.reset();feverIntensity=1;scheduled=[];ghosts=[];
   candy.reset();
   game=null; menu=true;bgm.setMode('title');
-  Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
+  Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, heroSad:0, lastHitAt:0, scoreShown:0, hitStreak:0, result:null});
   $('results').hidden=true; $('confirm').hidden=true; $('hud').hidden=true; $('hint').hidden=true; $('menu').hidden=false; cells=project(LEVELS[level].n,w,h);
 }
 
@@ -395,7 +432,7 @@ $('reduceFever').onchange=()=>{feverFX.reduced=$('reduceFever').checked;};
 $('start').onclick=begin;
 $('retry').onclick=begin;
 $('back').onclick=back;
-$('quit').onclick=()=>{cancelGesture();$('confirm').hidden=false;};
+$('quit').onclick=()=>{if(!enabled())return;cancelGesture();$('confirm').hidden=false;};
 $('continue').onclick=()=>{$('confirm').hidden=true;};
 $('leave').onclick=back;
 // No Firebase reads or writes in Phase 1.1. The portal adapter is reserved for Phase 5.

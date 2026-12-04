@@ -1,0 +1,29 @@
+from pathlib import Path
+import re,json,base64,tempfile,sys
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parent.parent
+assets={p.stem:'data:image/webp;base64,'+base64.b64encode(p.read_bytes()).decode() for p in (root/'assets').glob('*.webp')}
+head=(root/'index.html').read_text().split('<script type="module"')[0].replace('<link rel="stylesheet" href="style.css?v=boss-endurance-31">','<style>'+(root/'style.css').read_text()+'</style>').replace('assets/logo.webp',assets['logo'])
+def module(n):return re.sub(r'^import .*?;\n','',(root/n).read_text(),flags=re.M).replace('export ','')
+js='const embeddedAssets='+json.dumps(assets)+';\n'+module('engine.mjs')+'\nconst CandyScore=(()=>{'+module('candy-score.mjs')+';return CandyScore})();\nconst {Selection,LightTrail,commitChain,valid,multiplier,sweep}=(()=>{'+module('chain.mjs')+';return {Selection,LightTrail,commitChain,valid,multiplier,sweep}})();\n'+module('survival.mjs')+'\nconst {SurvivalFX}=(()=>{'+module('survival-fx.mjs')+';return {SurvivalFX}})();\n'+'\nconst LightBalance=(()=>{'+module('light-balance.mjs')+';return LightBalance})();\nconst {FeverFX,FeverMusic}=(()=>{'+module('fever-fx.mjs')+';return {FeverFX,FeverMusic}})();\n'+module('boss.mjs')+'\nconst {BossFX,RESULT_DURATION}=(()=>{'+module('boss-fx.mjs')+';return {BossFX,RESULT_DURATION}})();\n'+'\nconst {BGMController}=(()=>{'+module('bgm.mjs')+';return {BGMController}})();\n'+module('game.mjs').replace('i.src=`assets/${n}.webp`;','i.src=embeddedAssets[n];')
+js+='''\nwindow.T={get game(){return game},get cells(){return cells},get gesture(){return gesture},light,candy,survivalFX,feverFX,bossFX,tick,seed(kinds){game.holes.forEach(h=>h.entity=null);game.projectiles=[];const n=game.now;game.nextSpawn=game.cfg.duration*1000;game.lastHealAt=n;if(game.boss){game.phaseAt=Infinity;game.jobs=[];}kinds.forEach((kind,hole)=>{game.holes[hole].entity={id:game.nextId++,hole,kind,born:n-300,attackAt:kind==='mouse'?n+4000:Infinity,leaveAt:n+5000,endAt:n+5180,attacked:false,hitAt:null};});return kinds.map((kind,hole)=>{const p=cells[hole];return {x:p.x,y:p.y-p.width*.23}});}};'''
+html=head+'<script>'+js+'</script></body></html>'
+output=root/'screens';output.mkdir(exist_ok=True)
+with sync_playwright() as p:
+ browser=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+ for viewport,touch,label in [({'width':390,'height':844},True,'mobile'),({'width':844,'height':390},True,'landscape'),({'width':1280,'height':720},False,'pc')]:
+  if len(sys.argv)>1 and label not in sys.argv[1:]:continue
+  page=browser.new_page(viewport=viewport,has_touch=touch,is_mobile=touch,device_scale_factor=1);errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_content(html);page.wait_for_selector('#start:enabled',timeout=15000)
+  def tap(pt):
+   if touch:page.touchscreen.tap(pt['x'],pt['y'])
+   else:page.mouse.click(pt['x'],pt['y'])
+  def start(level,mode):
+   page.locator('[data-mode='+mode+']').click();page.locator('[data-level='+level+']').click();page.click('#start');page.wait_for_timeout(50)
+  start('hard','boss');page.evaluate('cancelAnimationFrame(frame)');assert page.evaluate('game.cfg.duration')==180
+  page.evaluate('game.bossHp=game.boss.hp*.3+5');pts=page.evaluate('T.seed(["mouse","mouse"])');tap(pts[0]);page.evaluate('tick(performance.now())');assert page.evaluate('game.berserk&&Number.isFinite(bossFX.alertAt)'),(page.evaluate('({score:game.score,hp:game.bossHp,now:game.now,alert:bossFX.alertAt})'),errors,pts);alert=page.evaluate('bossFX.alertAt');page.evaluate('render(bossFX.alertAt+350)');page.screenshot(path=str(output/(label+'_warning.png')));tap(pts[1]);assert page.evaluate('game.score')==200;assert page.evaluate('bossFX.alertAt')==alert
+  page.evaluate('game.startFever();tick(performance.now())');pts=page.evaluate('T.seed(["mouse","mouse","mouse"])');tap(pts[0]);assert page.evaluate('game.score')==500;assert page.evaluate('feverFX.shapes.length>0');page.evaluate('render(performance.now()+120)');page.screenshot(path=str(output/(label+'_starlight.png')))
+  page.evaluate('game.bossHp=1');tap(pts[1]);page.evaluate('tick(performance.now())');assert page.evaluate('game.finished&&game.reason==="victory"&&state.result.reason==="victory"&&!feverFX.totalBurst');assert page.locator('#results').is_hidden();score=page.evaluate('game.score');tap(pts[2]);assert page.evaluate('game.score')==score;page.evaluate('render(state.result.at+400)');page.screenshot(path=str(output/(label+'_victory.png')));page.evaluate('tick(state.result.revealAt+1)');assert page.locator('#results').is_visible();assert page.locator('#endReason').inner_text()=='BOSS CLEAR!!';page.click('#back')
+  for reason in ['death','time']:
+   start('hard','boss');page.evaluate('cancelAnimationFrame(frame)');page.evaluate('game.damage(100,"impact");tick(performance.now())' if reason=='death' else 'game.now=179999;game.phaseAt=Infinity;game.jobs=[];game.advance(180000);tick(performance.now())');assert page.evaluate('game.reason')==reason;assert page.locator('#results').is_hidden();page.evaluate('render(state.result.at+450)');page.screenshot(path=str(output/(label+'_'+reason+'.png')));page.evaluate('tick(state.result.revealAt+1)');assert page.locator('#results').is_visible();assert page.locator('#endReason').inner_text()==('HP 0 / GAME OVER' if reason=='death' else 'TIME UP!');page.click('#back')
+  start('normal','normal');page.evaluate('cancelAnimationFrame(frame)');page.evaluate('game.startFever();tick(performance.now())');pts=page.evaluate('T.seed(["mouse","mouse"])');tap(pts[0]);assert page.evaluate('game.score')==300;assert page.evaluate('feverFX.shapes.length>0');page.evaluate('game.advance(60000);tick(performance.now())');assert page.locator('#results').is_visible();assert page.evaluate('state.result===null');assert not errors,errors;print('PASS',label,flush=True);page.close()
+ browser.close()

@@ -10,6 +10,7 @@ export class LightBalance {
   add(state.trails,0,.9,(f,q)=>f.size*(1+.55*q));
   add(state.rings,0,.18,(f,q)=>f.size*(.35+1.75*q));
   for(const f of fx.bursts){const q=(t-f.at)/(f.life||850);if(q>=0&&q<1)load+=4.5*Math.min(3,(s*f.power*(.15+.75*q))**2/area)*(1-q);}
+  for(const p of fx.shapes||[]){const q=(t-p.at)/p.life;if(q>=0&&q<1)load+=.9*(p.size0+(p.size1-p.size0)*q)**2*4/area*(1-q)*(1+.14*p.after);}
   for(const p of state.particles){if(!p.fever)continue;const q=(t-p.at)/p.life;if(q>=0&&q<1)load+=.75*p.size*p.size/area*(1-q);}
   for(const p of trail.sparks){if(!p.fever)continue;const q=(t-p.t)/p.life;if(q>=0&&q<1)load+=2*p.size*p.size/area*(1-q);}
   for(const a of [trail.active,...trail.releases]){if(!a||!(a.intensity>1))continue;const q=a.life?clamp((t-a.t)/a.life):clamp((t-a.lastAt)/800);load+=.65*(1-q);}

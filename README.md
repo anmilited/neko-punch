@@ -59,3 +59,6 @@
 
 ## Phase 3.3.1 BOSS PRESSURE
 ボスの防御陣形抽選のみ調整。ふつう40/50%、むずかしい60/70%、魔王80/90%（通常/バーサク）。びぎにゃーは現行割合が目標を上回るため変更保留。調整は `boss.mjs` の pressure 設定。連続上限を含む抽選実測と検証は `PHASE331_IMPLEMENTATION_REPORT.md`。
+
+## Phase 3.4 STARLIGHT OVERDRIVE
+フィーバーの発光形状・動的光量制御、ボス勝敗ポップ、バーサーク警告を追加。戦闘エンジンと音源は維持。詳細は `PHASE34_IMPLEMENTATION_REPORT.md`。
