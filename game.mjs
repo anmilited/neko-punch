@@ -6,8 +6,8 @@ import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from
 import {LightBalance} from './light-balance.mjs';
 import {FeverFX} from './fever-fx.mjs?v=starlight-34';
 import {SurvivalFX} from './survival-fx.mjs';
-import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=demon-balance-342';
-import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=demon-balance-342';
+import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=demon-recovery-343';
+import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=demon-recovery-343';
 const bossFX=new BossFX();
 let storage=null;try{storage=window.localStorage;}catch{}
 const bgm=new BGMController({storage});
@@ -335,7 +335,7 @@ function render(t){
 
 function refreshHud(){
   const active=!!game?.feverActive,fg=active?Math.max(0,(game.feverUntil-game.now)/(game.feverUntil-game.feverStarted)*100):(game?.feverGauge??0);$('feverFill').style.width=fg+'%';$('feverValue').textContent=active?((game.feverUntil-game.now)/1000).toFixed(1)+'s / ×3':Math.floor(fg)+'%';$('feverTrack').classList.toggle('active',active);$('feverFill').style.filter=now()-feverFX.chargeAt<330?'brightness(1.8)':'';$('feverChain').hidden=!active;$('feverChain').textContent=(game?.feverHitTotal??0)+' CHAIN!!';$('hint').textContent=active?'FEVER!! なぞって即パンチ！':'タップ／なぞって離す！';
-  const boss=game?.boss;$('bossTrack').hidden=!boss;if(boss){$('bossName').textContent=boss.name;const gauge=bossFX.gauge(now(),game.bossHp,boss.hp),rail=$('bossRail');$('bossHp').textContent='×'+gauge.stage+'  '+Math.ceil(game.bossHp).toLocaleString()+' / '+boss.hp.toLocaleString();rail.dataset.stage=gauge.stage;rail.setAttribute('aria-valuemax',String(boss.hp));rail.setAttribute('aria-valuenow',String(Math.ceil(game.bossHp)));rail.style.setProperty('--hit-glow',String(Math.max(0,1-(now()-bossFX.hitAt)/240)));rail.style.setProperty('--break-glow',String(Math.max(0,1-(now()-bossFX.breakAt)/620)));$('bossFill').style.width=(gauge.fill*100)+'%';$('bossGhost').style.width=(gauge.ghost*100)+'%';$('bossTrack').classList.toggle('rage',game.berserk);$('bossStatus').textContent=game.feverActive?'FEVER!!':game.phaseName==='warning'?'予兆：'+PATTERN_NAMES[game.pattern]:game.phaseName==='obstacle'?PATTERN_NAMES[game.pattern]:game.phaseName==='chance'?PATTERN_NAMES[game.pattern]+' / 攻撃チャンス！':'ネズミを叩いて討伐！';}
+  const boss=game?.boss;$('bossTrack').hidden=!boss;if(boss){$('bossName').textContent=boss.name;const gauge=bossFX.gauge(now(),game.bossHp,boss.hp),rail=$('bossRail');$('bossHp').textContent='×'+gauge.stage+'  '+Math.ceil(game.bossHp).toLocaleString()+' / '+boss.hp.toLocaleString();rail.dataset.stage=gauge.stage;rail.setAttribute('aria-valuemax',String(boss.hp));rail.setAttribute('aria-valuenow',String(Math.ceil(game.bossHp)));rail.style.setProperty('--hit-glow',String(Math.max(0,1-(now()-bossFX.hitAt)/240)));rail.style.setProperty('--break-glow',String(Math.max(0,1-(now()-bossFX.breakAt)/620)));$('bossFill').style.width=(gauge.fill*100)+'%';$('bossGhost').style.width=(gauge.ghost*100)+'%';$('bossTrack').classList.toggle('rage',game.berserk);$('bossStatus').textContent=game.feverActive?'FEVER!!':game.phaseName==='warning'?'予兆：'+PATTERN_NAMES[game.pattern]:game.phaseName==='obstacle'?PATTERN_NAMES[game.pattern]:game.phaseName==='chance'?PATTERN_NAMES[game.pattern]+(game.pattern==='recovery'?' / 回復チャンス！':' / 攻撃チャンス！'):'ネズミを叩いて討伐！';}
   const hp=game?.hp??100;const bar=$('hpFill');bar.style.width=hp+'%';$('hpValue').textContent=hp+' / 100';$('hpTrack').classList.toggle('low',hp<=30);const fx=survivalFX.hpPulse;bar.style.filter=fx&&now()-fx.at<500?`brightness(${1+1.5*(1-(now()-fx.at)/500)}) drop-shadow(0 0 7px ${fx.type==='heal'?'#93ff85':'#ff4e74'})`:'';
   const scoreText=(game?.score??0).toLocaleString();
   $('score').textContent=scoreText;

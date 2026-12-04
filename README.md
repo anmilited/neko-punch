@@ -68,3 +68,6 @@
 
 ## Phase 3.4.2 DEMON BALANCE UPDATE
 魔王ボス戦の投擲枠間隔を350msから402.5msへ延長。回復出現保証と他難易度を維持。調整値は `BOSS.demon.throwIntervalMultiplier`。検証は `PHASE342_IMPLEMENTATION_REPORT.md`。
+
+## Phase 3.4.3 DEMON RECOVERY FORMATION
+魔王専用の回復特化X字陣形。4方向各25%、回復領域20匹。基本15%＋履歴補正（上限45%）、市松・縞同士と回復陣形の連続禁止。通常陣形2〜3匹、投擲間隔1.15倍は維持。調整値は `BOSS.demon.recoveryFormation`、検証は `PHASE343_IMPLEMENTATION_REPORT.md`。

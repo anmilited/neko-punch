@@ -15,12 +15,12 @@ with sync_playwright() as p:
   page.locator('[data-mode=boss]').click();page.locator('[data-level=demon]').click();page.click('#start');page.evaluate('cancelAnimationFrame(frame)')
   # Fixed RNG only for the test; locate an actual generated heal using the real projected hitbox.
   result=page.evaluate("""()=>{for(let seed=1;seed<200;seed++){let a=seed;game=new BossGame('demon',()=>((a=(Math.imul(a,1664525)+1013904223)>>>0)/2**32));cells=layout(game.cfg.n);game.advance(1200);start=performance.now()-game.now;const hs=game.holes.filter(h=>h.entity?.kind==='heal');for(const h of hs){if(h.id>=30)continue;const p=cells[h.id],x=p.x,y=p.y-p.width*.45;if(pick(cells,x,y,game)?.id===h.entity.id){game.hp=30;render(performance.now());return {x,y,id:h.entity.id,count:hs.length,hole:h.id}}}}return null}""")
-  assert result and result['count'] in [2,3],result
+  assert result and result['count'] in [2,3,20],result
   if touch:page.touchscreen.tap(result['x'],result['y'])
   else:page.mouse.click(result['x'],result['y'])
   assert page.evaluate('game.hp')==55,(label,result,page.evaluate('game.hp'),errors)
   assert page.evaluate('game.score')==0
   page.evaluate('game.startFever();tick(performance.now());game.advance(game.feverUntil);game.advance(game.phaseAt);start=performance.now()-game.now;tick(performance.now())')
-  assert page.evaluate('game.holes.filter(h=>h.entity?.kind==="heal").length') in [2,3]
+  assert page.evaluate('game.holes.filter(h=>h.entity?.kind==="heal").length') in [2,3,20]
   assert not errors,errors;print('PASS',label,'rear heal',result,flush=True);page.close()
  browser.close()
