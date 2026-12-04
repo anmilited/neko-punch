@@ -5,7 +5,7 @@ export const BOSS=Object.freeze({
  beginner:{name:'暴君デブにゃん王',art:0,hp:1400,feverDamage:.10,durationMs:6000,gaugeGainMultiplier:.70,warning:1000,obstacle:3000,chance:3500,step:230,refill:750,maxObstacles:1,first:'x',weights:{x:4,stripe:3,surround:2,wave:3,paw:4},density:.56,healFactor:1,berserkFactor:1},
  normal:{name:'ぐーたらデブ猫',art:1,hp:5500,feverDamage:.08,durationMs:5000,gaugeGainMultiplier:.60,warning:1000,obstacle:3500,chance:4000,step:230,refill:700,maxObstacles:1,pressure:{defenseRatio:.40,berserkBonus:.10,berserkMaxObstacles:1},first:'wave',weights:{wave:5,paw:5,rotate:3,x:2,stripe:2},density:.38,healFactor:1,berserkFactor:.92},
  hard:{name:'いじわるデブ猫',art:2,hp:12500,feverDamage:.05,durationMs:4000,gaugeGainMultiplier:.50,warning:1000,obstacle:4000,chance:4000,step:230,refill:650,maxObstacles:2,pressure:{defenseRatio:.60,berserkBonus:.10,berserkMaxObstacles:3},first:'checker',weights:{checker:4,rotate:4,stripe:4,surround:2,spiral:3,paw:3},density:.45,healFactor:1,berserkFactor:.9},
- demon:{name:'魔王デブ猫',art:3,hp:30000,feverDamage:.03,durationMs:3000,gaugeGainMultiplier:.40,warning:1000,obstacle:5000,chance:3500,step:230,refill:550,maxObstacles:5,pressure:{defenseRatio:.80,berserkBonus:.10,berserkMaxObstacles:10},first:'spiral',weights:{x:3,wave:2,checker:4,rotate:3,surround:4,paw:3,stripe:4,spiral:5},density:.49,healFactor:1,berserkFactor:.75}
+ demon:{name:'魔王デブ猫',art:3,hp:30000,feverDamage:.03,durationMs:3000,gaugeGainMultiplier:.40,warning:1000,obstacle:5000,chance:3500,step:230,refill:550,maxObstacles:5,pressure:{defenseRatio:.80,berserkBonus:.10,berserkMaxObstacles:10},first:'spiral',weights:{x:3,wave:2,checker:4,rotate:3,surround:4,paw:3,stripe:4,spiral:5},density:.49,healFactor:1,berserkFactor:.75,formationHeal:Object.freeze({min:2,max:3,weights:[1,1]})}
 });
 export const PATTERN_NAMES={x:'クロス陣形',wave:'ウェーブ陣形',checker:'市松陣形',rotate:'回転陣形',surround:'包囲陣形',paw:'肉球陣形',stripe:'ストライプ陣形',spiral:'スパイラル陣形'};
 export const isObstacle=pattern=>['x','checker','surround','stripe'].includes(pattern);
@@ -58,7 +58,7 @@ export class BossGame extends SurvivalGame{
  constructor(level,rng){super(level,rng);this.cfg={...this.cfg,duration:180};this.boss=BOSS[level];this.bossHp=this.boss.hp;this.berserk=false;this.phaseName='warning';this.pattern=null;this.cycle=0;this.phaseAt=0;this.jobs=[];this.maxChain=0;this.phaseSince=0;this.phaseTimes={normal:0,warning:0,obstacle:0,chance:0,fever:0};this.obstacleRun=0;this.formationCount=0;this.patternCounts={};this.goldPending=false;this.beginWarning();}
  get feverDurationMs(){return this.boss.durationMs;}
  get feverGaugeGainMultiplier(){return this.boss.gaugeGainMultiplier;}
- healDeadline(){return this.lastHealAt+(super.healDeadline()-this.lastHealAt)*this.boss.healFactor;}
+ healDeadline(){if(this.boss.formationHeal)return Infinity;return this.lastHealAt+(super.healDeadline()-this.lastHealAt)*this.boss.healFactor;}
  setPhase(name,delay){this.phaseTimes[this.phaseName]+=this.now-this.phaseSince;this.phaseName=name;this.phaseSince=this.now;this.phaseAt=this.now+delay;this.events.push({type:'bossPhase',phase:name,pattern:this.pattern,at:this.now});}
  retire(e){if(!e||e.hitAt!==null||e.retiring)return;e.retiring=true;e.attackAt=Infinity;e.leaveAt=this.now;e.endAt=this.now+RULES.fall;}
  clearFormation(){this.jobs=[];for(const h of this.holes)if(h.entity?.formation&&h.entity.kind==='trap')this.retire(h.entity);}
@@ -77,18 +77,27 @@ export class BossGame extends SurvivalGame{
   this.setPhase('warning',b.warning);
  }
  plan(pattern,duration){const list=formation(this.cfg.n,pattern,this.boss.density),last=Math.max(1,...list.map(x=>x.step));this.jobs=list.map(j=>({...j,at:this.now+Math.round(j.step*Math.min(this.boss.step,(duration-650)/last)),until:this.now+duration-300}));}
- nextPhase(){const b=this.boss;if(this.phaseName==='warning'){const obstacle=isObstacle(this.pattern),duration=obstacle?b.obstacle:b.chance;this.obstacleRun=obstacle?this.obstacleRun+1:0;this.formationCount++;this.patternCounts[this.pattern]=(this.patternCounts[this.pattern]||0)+1;this.setPhase(obstacle?'obstacle':'chance',duration);this.plan(this.pattern,duration);return;}
+ nextPhase(){const b=this.boss;if(this.phaseName==='warning'){const obstacle=isObstacle(this.pattern),duration=obstacle?b.obstacle:b.chance;this.obstacleRun=obstacle?this.obstacleRun+1:0;this.formationCount++;this.patternCounts[this.pattern]=(this.patternCounts[this.pattern]||0)+1;this.setPhase(obstacle?'obstacle':'chance',duration);this.plan(this.pattern,duration);if(b.formationHeal)this.spawnFormationHeals();return;}
   this.clearFormation();this.beginWarning();
+ }
+ // Demon only: one quota per deployed formation, never a refill or HP-dependent rescue.
+ spawnFormationHeals(){const cfg=this.boss.formationHeal;if(!cfg||this.finished||this.feverActive)return;
+  const counts=Array.from({length:cfg.max-cfg.min+1},(_,i)=>[cfg.min+i,cfg.weights[i]]),count=weightedPattern(counts,this.rng());
+  const traps=new Set(this.jobs.filter(j=>j.kind==='trap').map(j=>j.hole)),b=BALANCE[this.level],at=this.now;
+  for(let i=0;i<count;i++){const empty=this.holes.filter(h=>!h.entity),preferred=empty.filter(h=>!traps.has(h.id)),pool=preferred.length?preferred:empty;if(!pool.length)break;
+   const h=pool[Math.min(pool.length-1,Math.floor(this.rng()*pool.length))],life=Math.max(SURVIVAL.healMinLife,Math.round(this.cfg.life*(1-b.ramp*.34*this.progress(at))*1.3));
+   h.entity={id:this.nextId++,hole:h.id,kind:'heal',born:at,attackAt:Infinity,latestAttackAt:Infinity,leaveAt:at+life-RULES.fall,endAt:at+life,attacked:false,hitAt:null};this.spawned++;this.lastHealAt=at;
+  }
  }
  // Keep the original special-entity cadence and healing guarantee, but ordinary mice/traps
  // are exclusively created by coordinate jobs. Pending gold replaces a future mouse slot.
- spawn(at,forceHeal=false){if(this.finished||this.feverActive)return null;if(forceHeal||at>=this.healDeadline())return super.spawn(at,true);
+ spawn(at,forceHeal=false){if(this.finished||this.feverActive)return null;if(!this.boss.formationHeal&&(forceHeal||at>=this.healDeadline()))return super.spawn(at,true);if(forceHeal)return null;
   const b=BALANCE[this.level],mix=Math.min(1,at/12000),p=this.progress(at);if(at<4500)return null;const roll=this.rng(),heal=at-this.lastHealAt>=SURVIVAL.healMinGap?Math.min(.55,b.heal*(this.hp<=SURVIVAL.healLowHp?2:1))*mix:0,trap=b.trap*(.65+p*.35)*mix;
-  if(roll<heal)return super.spawn(at,true);if(roll>=heal+trap&&roll<heal+trap+b.gold*mix)this.goldPending=true;return null;
+  if(roll<heal&&!this.boss.formationHeal)return super.spawn(at,true);if(roll>=heal+trap&&roll<heal+trap+b.gold*mix)this.goldPending=true;return null;
  }
  place(j){const h=this.holes[j.hole];if(h.entity){if(j.kind==='trap'&&h.entity.kind==='mouse'&&!h.entity.retiring&&h.entity.hitAt===null)this.retire(h.entity);return false;}
   // Always reserve at least one hole for guaranteed healing. No all-trap board.
-  if(this.holes.filter(h=>!h.entity).length<=1)return false;
+  if(this.holes.filter(h=>!h.entity).length<=(this.boss.formationHeal?.max??1))return false;
   if(j.kind==='trap'&&this.holes.filter(h=>h.entity?.kind==='trap'&&!h.entity.retiring&&h.entity.hitAt===null).length>=Math.max(1,Math.floor(this.holes.length*this.boss.density)))return false;
   const at=this.now,b=BALANCE[this.level],trap=j.kind==='trap',gold=!trap&&this.goldPending&&!this.holes.some(h=>h.entity?.kind==='gold'&&h.entity.hitAt===null&&!h.entity.retiring),kind=gold?'gold':j.kind;
   if(gold)this.goldPending=false;const attackAt=trap||gold?Infinity:Math.max(SURVIVAL.grace,at+b.delay[0]+Math.round(this.rng()*(b.delay[1]-b.delay[0]))),leaveAt=trap?this.phaseAt:gold?at+Math.round(this.cfg.life*(1-b.ramp*.34*this.progress())*1.22)-RULES.fall:attackAt+SURVIVAL.postThrow;

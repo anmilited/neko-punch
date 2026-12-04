@@ -62,3 +62,6 @@
 
 ## Phase 3.4 STARLIGHT OVERDRIVE
 フィーバーの発光形状・動的光量制御、ボス勝敗ポップ、バーサーク警告を追加。戦闘エンジンと音源は維持。詳細は `PHASE34_IMPLEMENTATION_REPORT.md`。
+
+## Phase 3.4.1 DEMON SURVIVAL
+魔王ボス戦限定で陣形ごとに回復にゃんこ2〜3匹を保証（各50%）。補充・HP依存追加救済なし。調整は `boss.mjs` の `BOSS.demon.formationHeal`。検証詳細は `PHASE341_IMPLEMENTATION_REPORT.md`。

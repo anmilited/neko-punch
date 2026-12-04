@@ -6,8 +6,8 @@ import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from
 import {LightBalance} from './light-balance.mjs';
 import {FeverFX} from './fever-fx.mjs?v=starlight-34';
 import {SurvivalFX} from './survival-fx.mjs';
-import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=boss-pressure-331';
-import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=starlight-34';
+import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=demon-survival-341';
+import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=demon-survival-341';
 const bossFX=new BossFX();
 let storage=null;try{storage=window.localStorage;}catch{}
 const bgm=new BGMController({storage});

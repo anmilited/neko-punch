@@ -1,5 +1,5 @@
 import {FeverMusic} from './fever-fx.mjs?v=starlight-34';
-import {formation,PATTERN_NAMES,bossGauge} from './boss.mjs?v=boss-pressure-331';
+import {formation,PATTERN_NAMES,bossGauge} from './boss.mjs?v=demon-survival-341';
 export const RESULT_DURATION=1850;
 export const ALERT_DURATION=1050;
 const clamp=x=>Math.max(0,Math.min(1,x));
