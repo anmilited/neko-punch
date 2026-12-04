@@ -1,4 +1,4 @@
-import {BGMController} from './bgm.mjs';
+import {BGMController} from './bgm.mjs?v=fever-mix-fix-2';
 import {Game,LEVELS,project,pick,RULES} from './engine.mjs';
 import {CandyScore} from './candy-score.mjs';
 import {Selection,LightTrail,commitChain,valid} from './chain.mjs';
@@ -314,7 +314,7 @@ function syncEvents(events){
     else if(ev.type==='impact'){survivalFX.land(ev.id,t,w,h);state.cameraKick=1.7;state.heroBounce=1;state.heroJoy=0;sfx.tone({type:'sawtooth',freq:160,dur:.23,gain:.075,slide:49,filterFreq:850});}
     else if(ev.type==='trap'&&p){survivalFX.trap(p,t,w,h);state.cameraKick=1.45;state.heroBounce=1;state.hitStreak=0;light.scatter(p.x,p.y,t,42,2.5);sfx.tone({type:'sawtooth',freq:510,dur:.25,gain:.055,slide:125,filterFreq:3000});director.emitSpeech('シャーッ！！');}
     else if(ev.type==='feverCharge')feverFX.charge(t);
-    else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];bgm.setMode('fever');feverFX.start(t,sfx.ensure(),bgm.feverBus||bgm.master);state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}
+    else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];feverFX.start(t,sfx.ensure(),bgm.feverBus||bgm.master);state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}
     else if(ev.type==='feverMilestone'){feverFX.milestone(t,ev.count);state.heroBounce=1;state.heroJoy=1;sfx.tone({type:'triangle',freq:880,dur:.16,gain:.045,slide:1320});}
     else if(ev.type==='feverEnd'){feverIntensity=1;light.intensity=1;feverFX.end(t,ev.count,ev.score);}
     else if(ev.type==='finish'){feverFX.end(t);director.emitFinish();}
@@ -325,7 +325,7 @@ function tick(t){
     const sec=Math.ceil(game.remaining/1000);if(lastHud!==sec){$('time').textContent=sec;$('time').parentElement.classList.toggle('urgent',sec<=10);lastHud=sec;timeScale=Math.min(1.18,timeScale+.08);}
     if(game.finished&&$('results').hidden){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='victory'?'BOSS CLEAR!!':game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}${game.feverCount?` / LAST FEVER +${game.lastFeverScore.toLocaleString()} / ${game.lastFeverTotal} CHAIN!!`:""}`;if(game.boss)$('summary').textContent+=` / ${game.boss.name} ${game.reason==='victory'?'討伐成功':'討伐失敗'} / ${(game.now/1000).toFixed(1)}秒 / MAX ${game.maxChain} CHAIN / FEVER ${game.feverCount}回`;$('results').hidden=false;}
   }
-  bgm.setMode(menu?'title':game?.finished?'result':game?.feverActive?'fever':'battle');bgm.update();feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
+  bgm.setMode(menu?'title':game?.finished?'result':'battle');bgm.update();feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
   playScheduled(t);if(game)state.scoreShown+=(game.score-state.scoreShown)*.24;scoreScale=lerp(scoreScale,1,.18);timeScale=lerp(timeScale,1,.2);state.cameraKick*=.88;state.heroBounce*=.88;state.heroJoy*=.95;refreshHud();
 }
 

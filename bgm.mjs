@@ -1,7 +1,7 @@
 // Shared soundtrack controller. Media streams are independent of game and rendering.
 export const BGM_LIBRARY=Object.freeze({title:{title:'こねこパレード',src:'assets/bgm/kitten-parade.m4a',chunks:[360000,720000,720000,720000,720000,557060],level:.50},battle:{title:'にゃんにゃんねこパンチ！',src:'assets/bgm/nyan-punch.m4a',chunks:[720000,720000,720000,720000,720000,577064],level:.52}});
-// Keep the main song playing during fever; only lower its mix level slightly.
-export const FEVER_MIX=Object.freeze({battle:.85,overlay:.65,fadeIn:.18,fadeOut:.35});
+// Fever is an overlay, never a transport mode. Keep the battle song at its normal level.
+export const FEVER_MIX=Object.freeze({battle:1,overlay:.40});
 export const AUDIO_DEFAULTS=Object.freeze({bgm:.75,se:1,muted:false});
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(+v)?+v:0));
 export function readAudioSettings(storage){try{const v=JSON.parse(storage.getItem('neko-punch-audio-v1')||'null');return v?{bgm:clamp(v.bgm??AUDIO_DEFAULTS.bgm),se:clamp(v.se??AUDIO_DEFAULTS.se),muted:!!v.muted}:{...AUDIO_DEFAULTS};}catch{return {...AUDIO_DEFAULTS};}}
@@ -15,14 +15,14 @@ export class BGMController{
  applySettings(){if(!this.ctx)return;const now=this.ctx.currentTime;this.master.gain.setTargetAtTime(this.settings.muted||this.hidden?0:this.settings.bgm,now,.035);this.seBus.gain.setTargetAtTime(this.settings.muted||this.hidden?0:this.settings.se,now,.035);}
  setSettings(patch){this.settings={bgm:clamp(patch.bgm??this.settings.bgm),se:clamp(patch.se??this.settings.se),muted:patch.muted??this.settings.muted};this.applySettings();try{this.storage?.setItem('neko-punch-audio-v1',JSON.stringify(this.settings));}catch{}}
  unlock(ctx){if(!ctx)return;this.connect(ctx);this.unlocked=true;for(const t of Object.values(this.tracks)){this.prime(t);this.prepare(t);}this.tracks.battle.el.preload='auto';const resumed=ctx.state==='suspended'?ctx.resume():Promise.resolve();Promise.resolve(resumed).then(()=>{if(!this.hidden)this.reconcile(true);}).catch(()=>{});this.reconcile(true);}
- setMode(mode,{restart=false}={}){if(this.mode===mode&&!restart)return;this.mode=mode;this.failed=false;if(restart&&mode==='battle'){const t=this.tracks.battle;try{t.el.currentTime=0;}catch{}}this.reconcile();}
+ setMode(mode,{restart=false}={}){if(mode==='fever')mode='battle';if(this.mode===mode&&!restart)return;this.mode=mode;this.failed=false;if(restart&&mode==='battle'){const t=this.tracks.battle;try{t.el.currentTime=0;}catch{}}this.reconcile();}
  setHidden(hidden){this.hidden=hidden;this.applySettings();this.reconcile(true);}
  fade(t,target,seconds){if(!t.gain||t.target===target)return;const p=t.gain.gain,n=this.ctx.currentTime;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(n);else{const v=p.value;p.cancelScheduledValues(n);p.setValueAtTime(v,n);}p.linearRampToValueAtTime(target,n+seconds);t.target=target;}
  play(t){if(!t.ready||t.pending||!t.el.paused)return;const token=++t.request;t.pending=true;try{Promise.resolve(t.el.play()).then(()=>{if(token!==t.request)return;t.pending=false;if(this.hidden||this.wantedTrack()!==t){if(t.stopAt===null)t.el.pause();}this.failed=false;this.reconcile();}).catch(()=>{if(token===t.request){t.pending=false;this.failed=true;this.reconcile();}});}catch{t.pending=false;this.failed=true;}}
- wantedTrack(){return this.hidden?null:this.tracks[this.mode==='fever'?'battle':this.mode]??null;}
- reconcile(retry=false){if(!this.ctx||!this.unlocked)return;const n=this.ctx.currentTime,wanted=this.wantedTrack();if(wanted){wanted.stopAt=null;wanted.reset=false;if(retry||!this.failed)this.play(wanted);if(wanted.ready&&!wanted.pending&&!wanted.el.paused)this.fade(wanted,wanted.data.level*(this.mode==='fever'?FEVER_MIX.battle:1),this.mode==='fever'?FEVER_MIX.fadeIn:wanted===this.tracks.battle?(wanted.target>0?FEVER_MIX.fadeOut:.65):.55);}
+ wantedTrack(){return this.hidden?null:this.tracks[this.mode]??null;}
+ reconcile(retry=false){if(!this.ctx||!this.unlocked)return;const n=this.ctx.currentTime,wanted=this.wantedTrack();if(wanted){wanted.stopAt=null;wanted.reset=false;if(retry||!this.failed)this.play(wanted);if(wanted.ready&&!wanted.pending&&!wanted.el.paused)this.fade(wanted,wanted.data.level,wanted===this.tracks.battle?.65:.55);}
   for(const t of Object.values(this.tracks)){if(t===wanted||!t.ready)continue;if((wanted?.pending||wanted&&!wanted.ready&&!wanted.error)&&!this.hidden&&t.target>0)continue;const duration=this.hidden?0:.65;if(t.target!==0||(!t.el.paused&&t.stopAt===null)||t.pending&&t.stopAt===null){this.fade(t,0,duration);t.stopAt=n+duration;t.reset=!this.hidden;}if(this.hidden)this.pause(t,false);}}
 
  pause(t,reset){t.request++;t.pending=false;t.el.pause();t.stopAt=null;if(reset){try{t.el.currentTime=0;}catch{}}}
- update(){if(!this.ctx)return;for(const t of Object.values(this.tracks))if(t.stopAt!==null&&this.ctx.currentTime>=t.stopAt)this.pause(t,t.reset);}
+ update(){if(!this.ctx)return;for(const t of Object.values(this.tracks))if(t===this.wantedTrack()){t.stopAt=null;t.reset=false;}else if(t.stopAt!==null&&this.ctx.currentTime>=t.stopAt)this.pause(t,t.reset);}
 }
