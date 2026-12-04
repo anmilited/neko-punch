@@ -1,3 +1,4 @@
+import {BGMController} from './bgm.mjs';
 import {Game,LEVELS,project,pick,RULES} from './engine.mjs';
 import {CandyScore} from './candy-score.mjs';
 import {Selection,LightTrail,commitChain,valid} from './chain.mjs';
@@ -8,6 +9,8 @@ import {SurvivalFX} from './survival-fx.mjs';
 import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs';
 import {BossFX} from './boss-fx.mjs';
 const bossFX=new BossFX();
+let storage=null;try{storage=window.localStorage;}catch{}
+const bgm=new BGMController({storage});
 let mode='normal';
 function layout(n){return game?.boss?bossProject(n,w,h):project(n,w,h);}
 const survivalFX=new SurvivalFX();
@@ -125,7 +128,7 @@ const director=new JuiceDirector();
 
 class Sfx{
   constructor(){this.ctx=null;this.voices=0;}
-  ensure(){if(!this.ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A) return null;this.ctx=new A();}if(this.ctx.state==='suspended') this.ctx.resume();return this.ctx;}
+  ensure(){if(!this.ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A) return null;this.ctx=new A();}if(this.ctx.state==='suspended') this.ctx.resume().catch(()=>{});return this.ctx;}
   tone({type='triangle',freq=440,dur=.08,gain=.07,attack=.001,detune=0,when=0,slide=null,filterFreq=2400}={}){
     const ac=this.ensure(); if(!ac||this.voices>=40) return;this.voices++;
     const t=ac.currentTime+when;
@@ -134,7 +137,7 @@ class Sfx{
     if(slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40,slide),t+dur);
     biq.type='lowpass'; biq.frequency.setValueAtTime(filterFreq,t);
     g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(gain,t+attack); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    osc.connect(biq); biq.connect(g); g.connect(ac.destination); osc.start(t); osc.stop(t+dur+.02);osc.onended=()=>{this.voices=Math.max(0,this.voices-1);osc.disconnect();biq.disconnect();g.disconnect();};
+    osc.connect(biq); biq.connect(g); g.connect(bgm.seBus||ac.destination); osc.start(t); osc.stop(t+dur+.02);osc.onended=()=>{this.voices=Math.max(0,this.voices-1);osc.disconnect();biq.disconnect();g.disconnect();};
   }
   hit(power=1){this.tone({type:'triangle',freq:310*power,dur:.08,gain:.045*power,slide:160*power});this.tone({type:'sine',freq:690*power,dur:.05,gain:.025*power,when:.008,slide:420});}
   finish(){this.tone({type:'triangle',freq:392,dur:.14,gain:.05,slide:330});this.tone({type:'triangle',freq:523,dur:.18,gain:.05,when:.09,slide:466});this.tone({type:'triangle',freq:659,dur:.24,gain:.06,when:.18,slide:587});}
@@ -311,7 +314,7 @@ function syncEvents(events){
     else if(ev.type==='impact'){survivalFX.land(ev.id,t,w,h);state.cameraKick=1.7;state.heroBounce=1;state.heroJoy=0;sfx.tone({type:'sawtooth',freq:160,dur:.23,gain:.075,slide:49,filterFreq:850});}
     else if(ev.type==='trap'&&p){survivalFX.trap(p,t,w,h);state.cameraKick=1.45;state.heroBounce=1;state.hitStreak=0;light.scatter(p.x,p.y,t,42,2.5);sfx.tone({type:'sawtooth',freq:510,dur:.25,gain:.055,slide:125,filterFreq:3000});director.emitSpeech('シャーッ！！');}
     else if(ev.type==='feverCharge')feverFX.charge(t);
-    else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];feverFX.start(t,sfx.ensure());state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}
+    else if(ev.type==='feverStart'){feverIntensity=feverFX.reduced?1.25:1.75;light.intensity=feverIntensity;for(const f of survivalFX.flights)feverFX.neutralize(f,t,w,h);survivalFX.flights=[];bgm.setMode('fever');feverFX.start(t,sfx.ensure(),bgm.master);state.heroBounce=1;state.heroJoy=1;director.emitSpeech('フィーバーにゃーー！！');gesture?.prune(game);light.locks=light.locks.filter(f=>gesture?.refs.has(f.id));}
     else if(ev.type==='feverMilestone'){feverFX.milestone(t,ev.count);state.heroBounce=1;state.heroJoy=1;sfx.tone({type:'triangle',freq:880,dur:.16,gain:.045,slide:1320});}
     else if(ev.type==='feverEnd'){feverIntensity=1;light.intensity=1;feverFX.end(t,ev.count,ev.score);}
     else if(ev.type==='finish'){feverFX.end(t);director.emitFinish();}
@@ -322,7 +325,7 @@ function tick(t){
     const sec=Math.ceil(game.remaining/1000);if(lastHud!==sec){$('time').textContent=sec;$('time').parentElement.classList.toggle('urgent',sec<=10);lastHud=sec;timeScale=Math.min(1.18,timeScale+.08);}
     if(game.finished&&$('results').hidden){cancelGesture();$('confirm').hidden=true;$('hud').hidden=true;$('hint').hidden=true;$('finalScore').textContent=game.score.toLocaleString();$('endReason').textContent=game.reason==='victory'?'BOSS CLEAR!!':game.reason==='death'?'HP 0 / GAME OVER':'TIME UP!';$('summary').textContent=`${game.cfg.label} / ${game.hits} 匹パンチ！ / HP ${game.hp}${game.feverCount?` / LAST FEVER +${game.lastFeverScore.toLocaleString()} / ${game.lastFeverTotal} CHAIN!!`:""}`;if(game.boss)$('summary').textContent+=` / ${game.boss.name} ${game.reason==='victory'?'討伐成功':'討伐失敗'} / ${(game.now/1000).toFixed(1)}秒 / MAX ${game.maxChain} CHAIN / FEVER ${game.feverCount}回`;$('results').hidden=false;}
   }
-  bossFX.update(game,sfx.ctx);feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
+  bgm.setMode(menu?'title':game?.finished?'result':game?.feverActive?'fever':'battle');bgm.update();feverFX.update(!!game?.feverActive,t);feverIntensity=feverFX.strength;light.intensity=feverIntensity;
   playScheduled(t);if(game)state.scoreShown+=(game.score-state.scoreShown)*.24;scoreScale=lerp(scoreScale,1,.18);timeScale=lerp(timeScale,1,.2);state.cameraKick*=.88;state.heroBounce*=.88;state.heroJoy*=.95;refreshHud();
 }
 
@@ -330,7 +333,8 @@ function loop(t){ tick(t); render(t); frame=requestAnimationFrame(loop); }
 
 function begin(){
   if(!ready) return;
-  sfx.ensure();
+  bgm.unlock(sfx.ensure());
+  bgm.setMode('battle',{restart:true});
   cancelGesture();light.reset();survivalFX.reset();feverFX.reset();bossFX.reset();exposure.reset();feverIntensity=1;scheduled=[];ghosts=[];
   candy.reset();
   game=mode==='boss'?new BossGame(level):new SurvivalGame(level);
@@ -346,7 +350,7 @@ function begin(){
 function back(){
   cancelGesture();light.reset();survivalFX.reset();feverFX.reset();bossFX.reset();exposure.reset();feverIntensity=1;scheduled=[];ghosts=[];
   candy.reset();
-  game=null; menu=true;
+  game=null; menu=true;bgm.setMode('title');
   Object.assign(state,{hammers:[], bursts:[], particles:[], rings:[], texts:[], speeches:[], trails:[], flashes:[], cameraKick:0, heroBounce:0, heroJoy:0, lastHitAt:0, scoreShown:0, hitStreak:0});
   $('results').hidden=true; $('confirm').hidden=true; $('hud').hidden=true; $('hint').hidden=true; $('menu').hidden=false; cells=project(LEVELS[level].n,w,h);
 }
@@ -397,3 +401,16 @@ $('leave').onclick=back;
 // No Firebase reads or writes in Phase 1.1. The portal adapter is reserved for Phase 5.
 
 
+
+// Gesture unlock supports mobile autoplay restrictions; retry on later trusted input.
+const unlockAudio=()=>bgm.unlock(sfx.ensure());
+document.addEventListener('pointerdown',unlockAudio,{capture:true});
+document.addEventListener('pointerup',unlockAudio,{capture:true});
+document.addEventListener('touchend',unlockAudio,{capture:true,passive:true});
+document.addEventListener('keydown',unlockAudio,{capture:true});
+document.addEventListener('visibilitychange',()=>bgm.setHidden(document.hidden));
+for(const group of document.querySelectorAll('.audioOptions')){
+ const bg=group.querySelector('[data-audio=bgm]'),se=group.querySelector('[data-audio=se]'),mute=group.querySelector('[data-audio=muted]');
+ const sync=()=>{for(const g of document.querySelectorAll('.audioOptions')){g.querySelector('[data-audio=bgm]').value=bgm.settings.bgm*100;g.querySelector('[data-audio=se]').value=bgm.settings.se*100;g.querySelector('[data-audio=muted]').checked=bgm.settings.muted;}};
+ bg.oninput=()=>{bgm.setSettings({bgm:+bg.value/100});sync();};se.oninput=()=>{bgm.setSettings({se:+se.value/100});sync();};mute.onchange=()=>{bgm.setSettings({muted:mute.checked});sync();};sync();
+}

@@ -3,7 +3,7 @@ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const colors=['#ffcf49','#fff3a6','#ff64cd','#936bff','#47dcff','#6cffbf'];
 export class FeverMusic{
  constructor(){this.ctx=null;this.bus=null;this.nodes=[];this.next=0;this.step=0;this.beat=.4;}
- start(ctx){this.stop();if(!ctx)return;this.ctx=ctx;this.bus=ctx.createGain();this.bus.gain.value=.19;this.bus.connect(ctx.destination);this.next=ctx.currentTime+.035;this.step=0;this.update();}
+ start(ctx,destination=ctx?.destination){this.stop();if(!ctx)return;this.ctx=ctx;this.bus=ctx.createGain();this.bus.gain.value=.19;this.bus.connect(destination);this.next=ctx.currentTime+.035;this.step=0;this.update();}
  note(freq,t,len,volume,type='triangle',end=freq){const c=this.ctx,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(Math.max(25,end),t+len);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g);g.connect(this.bus);o.start(t);o.stop(t+len+.015);this.nodes.push(o);o.onended=()=>{o.disconnect();g.disconnect();this.nodes=this.nodes.filter(n=>n!==o);};}
  update(){if(!this.bus||!this.ctx)return;const c=this.ctx;if(this.next<c.currentTime-.1)this.next=c.currentTime;while(this.next<c.currentTime+.12){const i=this.step++,t=this.next,bass=[55,55,65.406,73.416][Math.floor(i/8)%4],mel=[0,7,12,16,19,16,12,7][i%8];if(i%2===0)this.note(105,t,.14,.55,'sine',38);this.note(bass*2,t+.025,.13,.22,'triangle');this.note(bass*8*Math.pow(2,mel/12),t,.13,.14,'triangle');if(i%2)this.note(6600,t,.028,.055,'square',3000);if(i%4===2){this.note(bass*4,t,.17,.11,'sawtooth');this.note(bass*6,t,.17,.07,'triangle');}this.next+=this.beat/2;}}
  stop(){if(this.bus){try{this.bus.disconnect();}catch{}}for(const n of this.nodes){try{n.stop();}catch{}}this.nodes=[];this.bus=null;this.ctx=null;}
@@ -14,7 +14,7 @@ export class FeverFX{
  color(t,i){const k=t/1400+i,q=k-Math.floor(k),a=colors[((Math.floor(k)%6)+6)%6],b=colors[((Math.floor(k)+1)%6+6)%6];const ch=j=>Math.round(parseInt(a.slice(j,j+2),16)*(1-q)+parseInt(b.slice(j,j+2),16)*q).toString(16).padStart(2,'0');return '#'+ch(1)+ch(3)+ch(5);}
 
  reset(){this.music.stop();this.started=-Infinity;this.ended=-Infinity;this.active=false;this.bursts=[];this.particles=[];this.chainBanners=[];this.totalBurst=null;this.lightGain=1;this.colorGain=1;this.lastEmit=-Infinity;this.chargeAt=-Infinity;this.strength=1;}
- start(t,ctx){this.active=true;this.totalBurst=null;this.started=t;this.ended=-Infinity;this.music.start(ctx);this.bursts.push({at:t,x:.5,y:.48,power:2.5});}
+ start(t,ctx,destination){this.active=true;this.totalBurst=null;this.started=t;this.ended=-Infinity;this.music.start(ctx,destination);this.bursts.push({at:t,x:.5,y:.48,power:2.5});}
  end(t,count=0,score=0){if(!this.active)return;this.active=false;this.ended=t;this.music.stop();this.totalBurst={at:t,count,score};this.chainBurst(t,count,true);}
  milestone(t,count){this.chainBurst(t,count,false);}
  chainBurst(t,count,final){const power=final?3.8:Math.min(3.2,1.8+count*.012);

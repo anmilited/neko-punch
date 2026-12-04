@@ -36,3 +36,8 @@
 
 ## Phase 3: BOSS BATTLE
 タイトルで通常 / ボス戦を選択。`boss.mjs` の BOSS にHP・陣形・時間・回復補正・バーサク頻度を集約。既存 SurvivalGame を継承し120秒制、確定ネズミ撃破からのみボスダメージ。陣形・予兆・攻撃チャンス、フィーバー割込、専用BGM、4ボスの承認済み通常/怒り素材を追加。通常モードの60秒・既存モジュールは維持。初期HPは模擬操作による討伐時間を基に調整。`node --test tests/*.test.mjs`、`node tests/boss-sim.mjs`、`python tests/boss_browser.py`。詳細は PHASE3_IMPLEMENTATION_REPORT.md。
+
+## Phase 3: THEME MUSIC UPDATE
+タイトル「こねこパレード」、通常・ボス戦共通「にゃんにゃんねこパンチ！」、既存FEVER専用BGMの3系統。`bgm.mjs` のライブラリで追加可能。AAC 192kbps / 48kHz stereo、ループ、0.55〜0.65秒クロスフェード、FEVER時は戦闘曲を一時停止し終了時に再開。初回ジェスチャーで解除。BGM/SE音量・全体ミュートは端末localStorage。ボス専用の旧合成BGMは停止。Firebase追加通信なし。
+
+音源は配信・登録時の容量制限対策として各6個の `.bin` に分割し、初回ロードで元のM4Aと同一のバイト列を復元する。タイトルを先読みし、最初の操作で戦闘曲も先読み。ロード完了まで既存曲を保持し、失敗時は次の操作で間隔を空けて再試行。将来は `chunks` を省略した直接URLも指定可能。
