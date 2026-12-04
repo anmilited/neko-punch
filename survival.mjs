@@ -13,13 +13,14 @@ export const FEVER_MILESTONES=Object.freeze([10,20,30,50,100,150,200,300,500]);
 export const feverCharge=n=>n>=10?50:n>=6?35:n>=4?20:n===3?12:n===2?8:0;
 export class SurvivalGame extends Game{
  constructor(level,rng){super(level,rng);this.hp=SURVIVAL.hp;this.maxHp=SURVIVAL.hp;this.projectiles=[];this.reason=null;this.lastHealAt=0;this.nextFireAt=SURVIVAL.grace;this.nextDamageAt=0;this.feverGauge=0;this.feverUntil=0;this.feverStarted=0;this.feverCount=0;this.feverHitTotal=0;this.lastFeverTotal=0;this.feverSessionScore=0;this.lastFeverScore=0;this.refillAt=[];this.lastFeverGold=-Infinity;}
+ get throwIntervalMs(){return BALANCE[this.level].fireGap;}
  get feverDurationMs(){return FEVER.duration;}
  get feverGaugeGainMultiplier(){return 1;}
  get feverActive(){return !this.finished&&this.feverUntil>this.now;}
  charge(n){if(this.finished||this.feverActive)return;const amount=feverCharge(n)*this.feverGaugeGainMultiplier;if(!amount)return;const sum=this.feverGauge+amount;this.feverGauge=sum>=100-1e-9?100:sum;this.events.push({type:'feverCharge',amount,gauge:this.feverGauge});if(this.feverGauge===100)this.startFever();}
  startFever(){if(this.finished||this.feverActive)return;this.feverGauge=100;this.feverStarted=this.now;this.feverUntil=this.now+this.feverDurationMs;this.feverCount++;this.feverHitTotal=0;this.feverSessionScore=0;this.lastFeverGold=this.now;const neutralized=this.projectiles.splice(0);this.refillAt=this.holes.map(h=>this.now+Math.floor(this.rng()*150));for(const h of this.holes){const e=h.entity;if(!e)continue;e.attackAt=Infinity;if(e.kind==='heal'||e.kind==='trap'){e.retiring=true;e.leaveAt=this.now;e.endAt=this.now+RULES.fall;}}
   this.events.push({type:'feverStart',at:this.now,neutralized});}
- endFever(){if(!this.feverUntil)return;this.lastFeverTotal=this.feverHitTotal;this.lastFeverScore=this.feverSessionScore;this.feverSessionScore=0;this.feverHitTotal=0;this.feverUntil=0;this.feverGauge=0;this.lastHealAt=this.now;this.nextFireAt=this.now+BALANCE[this.level].fireGap;this.nextSpawn=this.now+this.cfg.spawn;this.nextDamageAt=this.now;this.refillAt=[];
+ endFever(){if(!this.feverUntil)return;this.lastFeverTotal=this.feverHitTotal;this.lastFeverScore=this.feverSessionScore;this.feverSessionScore=0;this.feverHitTotal=0;this.feverUntil=0;this.feverGauge=0;this.lastHealAt=this.now;this.nextFireAt=this.now+this.throwIntervalMs;this.nextSpawn=this.now+this.cfg.spawn;this.nextDamageAt=this.now;this.refillAt=[];
   const b=BALANCE[this.level],cap=Math.min(this.holes.length-1,this.cfg.max+Math.floor(this.progress()*2));let kept=0;for(const h of this.holes){const e=h.entity;if(!e||e.hitAt!==null||e.retiring)continue;if(kept++>=cap){e.retiring=true;e.attackAt=Infinity;e.leaveAt=this.now;e.endAt=this.now+RULES.fall;continue;}if(e.kind!=='mouse')continue;e.attacked=false;e.attackAt=this.now+b.delay[0]+Math.round(this.rng()*(b.delay[1]-b.delay[0]));e.latestAttackAt=this.now+b.delay[1];e.leaveAt=e.attackAt+SURVIVAL.postThrow;e.endAt=e.leaveAt+RULES.fall;}
   this.events.push({type:'feverEnd',at:this.now,count:this.lastFeverTotal,score:this.lastFeverScore});}
  feverSpawn(h){const at=this.now;const gold=at-this.lastFeverGold>=FEVER.goldGap&&!this.holes.some(h=>h.entity?.kind==='gold'&&h.entity.hitAt===null)&&this.rng()<BALANCE[this.level].gold*.12;if(gold)this.lastFeverGold=at;const life=gold?1600:1500+Math.round(this.rng()*600);h.entity={id:this.nextId++,hole:h.id,kind:gold?'gold':'mouse',born:at,attackAt:Infinity,latestAttackAt:Infinity,leaveAt:at+life-RULES.fall,endAt:at+life,attacked:false,hitAt:null};this.spawned++;}
@@ -54,7 +55,7 @@ export class SurvivalGame extends Game{
     // If a firing slot is unavailable inside this mouse's deadline, retire without a throw.
     if(this.now>=e.leaveAt){e.attackAt=Infinity;continue;}
     if(this.now<this.nextFireAt){const next=this.nextFireAt;if(next>(e.latestAttackAt??e.leaveAt-1)){e.attackAt=Infinity;continue;}e.attackAt=next;e.leaveAt=Math.max(e.leaveAt,next+SURVIVAL.postThrow);e.endAt=e.leaveAt+RULES.fall;continue;}
-    e.attacked=true;this.nextFireAt=this.now+b.fireGap;const p={id:e.id,hole:h.id,at:this.now,landAt:this.now+SURVIVAL.flight};this.projectiles.push(p);this.events.push({type:'attack',...p});
+    e.attacked=true;this.nextFireAt=this.now+this.throwIntervalMs;const p={id:e.id,hole:h.id,at:this.now,landAt:this.now+SURVIVAL.flight};this.projectiles.push(p);this.events.push({type:'attack',...p});
    }
    const due=this.projectiles.filter(p=>p.landAt<=this.now);this.projectiles=this.projectiles.filter(p=>p.landAt>this.now);for(const p of due){if(this.finished)break;this.land(p);}
    if(!this.finished&&this.healDeadline()<=this.now)this.spawn(this.now,true);

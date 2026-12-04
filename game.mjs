@@ -2,12 +2,12 @@ import {BGMController} from './bgm.mjs?v=fever-mix-fix-2';
 import {Game,LEVELS,project,pick,RULES} from './engine.mjs';
 import {CandyScore} from './candy-score.mjs';
 import {Selection,LightTrail,commitChain,valid} from './chain.mjs';
-import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from './survival.mjs?v=fever-resistance-33';
+import {SurvivalGame,SurvivalSelection,commitSurvival,SURVIVAL,FeverStroke} from './survival.mjs?v=demon-balance-342';
 import {LightBalance} from './light-balance.mjs';
 import {FeverFX} from './fever-fx.mjs?v=starlight-34';
 import {SurvivalFX} from './survival-fx.mjs';
-import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=demon-survival-341';
-import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=demon-survival-341';
+import {BossGame,bossProject,PATTERN_NAMES} from './boss.mjs?v=demon-balance-342';
+import {BossFX,RESULT_DURATION} from './boss-fx.mjs?v=demon-balance-342';
 const bossFX=new BossFX();
 let storage=null;try{storage=window.localStorage;}catch{}
 const bgm=new BGMController({storage});

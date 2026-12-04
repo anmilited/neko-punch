@@ -65,3 +65,6 @@
 
 ## Phase 3.4.1 DEMON SURVIVAL
 魔王ボス戦限定で陣形ごとに回復にゃんこ2〜3匹を保証（各50%）。補充・HP依存追加救済なし。調整は `boss.mjs` の `BOSS.demon.formationHeal`。検証詳細は `PHASE341_IMPLEMENTATION_REPORT.md`。
+
+## Phase 3.4.2 DEMON BALANCE UPDATE
+魔王ボス戦の投擲枠間隔を350msから402.5msへ延長。回復出現保証と他難易度を維持。調整値は `BOSS.demon.throwIntervalMultiplier`。検証は `PHASE342_IMPLEMENTATION_REPORT.md`。
